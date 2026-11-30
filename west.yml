@@ -1,0 +1,29 @@
+# mros-z の west manifest
+#
+# このリポジトリを manifest リポジトリとして使い、Zephyr 本体と zenoh-pico は
+# ここに含めず、west update で外から取ってくる（#5 の方針）。
+#
+#   west init -m https://github.com/mROS-base/mros-z --mr main <ワークスペース>
+#   cd <ワークスペース> && west update
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+    - name: takasehideki
+      url-base: https://github.com/takasehideki
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.4.0
+      import: true          # 容量が気になる場合は name-allowlist で絞る（要検証）
+
+    # 試作（zenoh_zephyr_litex）と同じ fork / リビジョン。
+    # rmw_zenoh 連携で見つかった問題への修正を含む。
+    - name: zenoh-pico
+      remote: takasehideki
+      revision: 1193d97a4d2e08e18df609e3f0bdcc4ab36f47e0
+      path: modules/lib/zenoh-pico
+
+  self:
+    path: mros-z

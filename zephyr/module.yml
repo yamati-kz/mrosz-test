@@ -1,0 +1,4 @@
+name: mros-z
+build:
+  cmake: .
+  kconfig: Kconfig

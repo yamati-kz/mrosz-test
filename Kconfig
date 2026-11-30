@@ -1,0 +1,30 @@
+menuconfig MROS_Z
+	bool "mros-z (ROS 2 compatible lightweight runtime on zenoh-pico)"
+	depends on ZENOH_PICO
+	help
+	  Lightweight runtime that lets Zephyr applications talk to ROS 2
+	  (rmw_zenoh) nodes over Zenoh.
+
+if MROS_Z
+
+config MROS_Z_LOCATOR
+	string "Zenoh router locator"
+	default "tcp/192.168.11.2:7447"
+	help
+	  Locator of the zenohd router the node connects to (client mode).
+	  This is only a placeholder. Set it to the router on your network, e.g.
+	  west build ... -- -DCONFIG_MROS_Z_LOCATOR=\"tcp/<host-ip>:7447\"
+
+config MROS_Z_DOMAIN_ID
+	int "ROS domain ID"
+	default 0
+
+config MROS_Z_NODE_NAME
+	string "Node name"
+	default "mros_z_node"
+
+module = MROS_Z
+module-str = mros-z
+source "subsys/logging/Kconfig.template.log_config"
+
+endif # MROS_Z
