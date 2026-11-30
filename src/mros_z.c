@@ -1,56 +1,323 @@
 /*
- * mros-z 本体（スタブ）
+ * mros-z 本体 (#5: String の Topic のみ / client モード)
  *
- * TODO(#5): 試作 zenoh_zephyr_litex の以下の処理をここへ移植する。
- *   - zephyr_ws/app/common/src/rmw_zenoh_compat.c
- *       keyexpr の組み立て / liveliness token / attachment
- *   - zephyr_ws/app/ros2_pub, ros2_sub の main.c
- *       z_open / Publisher / Subscriber の呼び出し
- *   - zephyr_ws/app/common/src/atomic_shim.c
- * いまは API の形と、サンプルのビルドが通ることだけを確認するための仮実装。
+ * 試作 zenoh_zephyr_litex の ros2_pub / ros2_sub の処理を、ライブラリとして切り出した。
+ * 呼び出しの流れは試作と同じ:
+ *   z_open -> read/lease タスク開始 -> ノードの liveliness token
+ *   -> (Publisher / Subscription ごとに) liveliness token + declare
+ *
+ * 注意:
+ *  - スレッドセーフではない。init / create_* は 1 つのスレッドから順に呼ぶこと
+ *  - Publisher / Subscription の個数は Kconfig の上限まで（malloc は使わない）
  */
 #include <errno.h>
+#include <stdbool.h>
+#include <string.h>
 
+#include <zenoh-pico.h>
+#include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/util.h>
 
 #include <mros_z/mros_z.h>
 
+#include "rmw_zenoh_compat.h"
+
 LOG_MODULE_REGISTER(mros_z, CONFIG_MROS_Z_LOG_LEVEL);
+
+#define NODE_ID 0
+#define KEYEXPR_LEN 192
+#define LIVELINESS_LEN 512
+#define STRING_BUF_LEN 256
+
+struct mros_z_publisher {
+	bool used;
+	char keyexpr[KEYEXPR_LEN];
+	z_owned_liveliness_token_t token;
+	z_owned_publisher_t pub;
+	uint8_t gid[16];
+	int64_t seq;
+};
+
+struct mros_z_subscription {
+	bool used;
+	char keyexpr[KEYEXPR_LEN];
+	z_owned_liveliness_token_t token;
+	z_owned_subscriber_t sub;
+	mros_z_string_cb_t cb;
+	void *user_data;
+};
+
+static struct {
+	bool opened;
+	z_owned_session_t session;
+	z_owned_liveliness_token_t node_token;
+	char zid[64];
+	int next_entity_id; /* NODE_ID (0) とは別に 1 から振る */
+	struct mros_z_publisher pubs[CONFIG_MROS_Z_MAX_PUBLISHERS];
+	struct mros_z_subscription subs[CONFIG_MROS_Z_MAX_SUBSCRIPTIONS];
+} g;
+
+/* "chatter" / "/chatter" -> "<domain>/chatter/<type>/<hash>" */
+static int build_data_keyexpr(char *buf, size_t len, const char *topic)
+{
+	if (topic[0] == '/') {
+		topic++;
+	}
+	int ret = snprintk(buf, len, "%d/%s/%s/%s", RMW_ZENOH_DOMAIN_ID, topic,
+			   RMW_ZENOH_STRING_TYPE_NAME, RMW_ZENOH_STRING_TYPE_HASH);
+
+	return (ret < 0 || (size_t)ret >= len) ? -ENOMEM : 0;
+}
 
 int mros_z_init(const char *locator)
 {
+	if (g.opened) {
+		return -EALREADY;
+	}
 	if (locator == NULL) {
 		locator = CONFIG_MROS_Z_LOCATOR;
 	}
 
-	LOG_WRN("mros_z_init(%s): not implemented yet (stub)", locator);
-	return -ENOSYS;
+	z_owned_config_t config;
+
+	z_config_default(&config);
+	zp_config_insert(z_loan_mut(config), Z_CONFIG_MODE_KEY, "client");
+	if (locator[0] != '\0') {
+		LOG_INF("locator: %s", locator);
+		zp_config_insert(z_loan_mut(config), Z_CONFIG_CONNECT_KEY, locator);
+	}
+
+	LOG_INF("opening zenoh session...");
+	if (z_open(&g.session, z_move(config), NULL) < 0) {
+		LOG_ERR("unable to open session");
+		return -EIO;
+	}
+
+	zp_start_read_task(z_loan_mut(g.session), NULL);
+	zp_start_lease_task(z_loan_mut(g.session), NULL);
+
+	int ret = rmw_zenoh_zid_to_str(z_loan(g.session), g.zid, sizeof(g.zid));
+
+	if (ret < 0) {
+		LOG_ERR("unable to stringify session zid");
+		goto fail;
+	}
+	LOG_INF("session zid: %s", g.zid);
+
+	char node_lv[LIVELINESS_LEN];
+
+	ret = rmw_zenoh_build_node_liveliness(node_lv, sizeof(node_lv), g.zid, NODE_ID,
+					      CONFIG_MROS_Z_NODE_NAME);
+	if (ret < 0) {
+		LOG_ERR("unable to build node liveliness keyexpr");
+		goto fail;
+	}
+	if (rmw_zenoh_declare_liveliness_token(z_loan(g.session), node_lv, &g.node_token) < 0) {
+		LOG_ERR("unable to declare node liveliness token");
+		ret = -EIO;
+		goto fail;
+	}
+	LOG_INF("node token: %s", node_lv);
+
+	g.next_entity_id = 1;
+	g.opened = true;
+	return 0;
+
+fail:
+	z_drop(z_move(g.session));
+	return ret;
 }
 
 void mros_z_fini(void)
 {
+	if (!g.opened) {
+		return;
+	}
+
+	for (int i = 0; i < CONFIG_MROS_Z_MAX_PUBLISHERS; i++) {
+		if (g.pubs[i].used) {
+			z_drop(z_move(g.pubs[i].pub));
+			z_drop(z_move(g.pubs[i].token));
+		}
+	}
+	for (int i = 0; i < CONFIG_MROS_Z_MAX_SUBSCRIPTIONS; i++) {
+		if (g.subs[i].used) {
+			z_drop(z_move(g.subs[i].sub));
+			z_drop(z_move(g.subs[i].token));
+		}
+	}
+	z_drop(z_move(g.node_token));
+	z_drop(z_move(g.session));
+
+	memset(&g, 0, sizeof(g));
 }
 
 mros_z_publisher_t *mros_z_create_publisher_string(const char *topic)
 {
-	LOG_WRN("create_publisher_string(%s): not implemented yet (stub)", topic);
-	return NULL;
+	if (!g.opened || topic == NULL) {
+		return NULL;
+	}
+
+	struct mros_z_publisher *p = NULL;
+
+	for (int i = 0; i < CONFIG_MROS_Z_MAX_PUBLISHERS; i++) {
+		if (!g.pubs[i].used) {
+			p = &g.pubs[i];
+			break;
+		}
+	}
+	if (p == NULL) {
+		LOG_ERR("too many publishers (CONFIG_MROS_Z_MAX_PUBLISHERS)");
+		return NULL;
+	}
+
+	int id = g.next_entity_id;
+	char lv[LIVELINESS_LEN];
+
+	if (build_data_keyexpr(p->keyexpr, sizeof(p->keyexpr), topic) < 0 ||
+	    rmw_zenoh_build_pub_liveliness(lv, sizeof(lv), g.zid, NODE_ID, id,
+					   CONFIG_MROS_Z_NODE_NAME, topic,
+					   RMW_ZENOH_STRING_TYPE_NAME,
+					   RMW_ZENOH_STRING_TYPE_HASH) < 0) {
+		LOG_ERR("topic name too long: %s", topic);
+		return NULL;
+	}
+
+	if (rmw_zenoh_declare_liveliness_token(z_loan(g.session), lv, &p->token) < 0) {
+		LOG_ERR("unable to declare publisher liveliness token");
+		return NULL;
+	}
+
+	z_view_keyexpr_t ke;
+
+	z_view_keyexpr_from_str_unchecked(&ke, p->keyexpr);
+	if (z_declare_publisher(z_loan(g.session), &p->pub, z_loan(ke), NULL) < 0) {
+		LOG_ERR("unable to declare publisher");
+		z_drop(z_move(p->token));
+		return NULL;
+	}
+
+	rmw_zenoh_fill_gid(p->gid, z_loan(g.session), (uint32_t)id);
+	p->seq = 0;
+	p->used = true;
+	g.next_entity_id++;
+
+	LOG_INF("publisher: %s", p->keyexpr);
+	return p;
 }
 
 int mros_z_publish_string(mros_z_publisher_t *pub, const char *data)
 {
-	ARG_UNUSED(pub);
-	ARG_UNUSED(data);
-	return -ENOSYS;
+	if (pub == NULL || !pub->used || data == NULL) {
+		return -EINVAL;
+	}
+
+	z_owned_bytes_t payload;
+	z_owned_bytes_t attachment;
+	z_owned_encoding_t encoding;
+	int ret;
+
+	ret = rmw_zenoh_serialize_string_payload(&payload, data);
+	if (ret < 0) {
+		return ret;
+	}
+	ret = rmw_zenoh_build_attachment(&attachment, pub->seq, rmw_zenoh_now_ns(), pub->gid);
+	if (ret < 0) {
+		z_drop(z_move(payload));
+		return ret;
+	}
+	ret = rmw_zenoh_make_cdr_encoding(&encoding);
+	if (ret < 0) {
+		z_drop(z_move(payload));
+		z_drop(z_move(attachment));
+		return ret;
+	}
+
+	z_publisher_put_options_t opts;
+
+	z_publisher_put_options_default(&opts);
+	opts.encoding = z_move(encoding);
+	opts.attachment = z_move(attachment);
+
+	if (z_publisher_put(z_loan(pub->pub), z_move(payload), &opts) < 0) {
+		return -EIO;
+	}
+	pub->seq++;
+	return 0;
+}
+
+static void on_sample(z_loaned_sample_t *sample, void *arg)
+{
+	struct mros_z_subscription *s = arg;
+	char text[STRING_BUF_LEN];
+
+	if (rmw_zenoh_deserialize_string_payload(z_sample_payload(sample), text, sizeof(text)) <
+	    0) {
+		LOG_ERR("unable to decode std_msgs/String payload");
+		return;
+	}
+	if (s->cb != NULL) {
+		s->cb(text, s->user_data);
+	}
 }
 
 mros_z_subscription_t *mros_z_create_subscription_string(const char *topic,
 							 mros_z_string_cb_t cb,
 							 void *user_data)
 {
-	ARG_UNUSED(cb);
-	ARG_UNUSED(user_data);
-	LOG_WRN("create_subscription_string(%s): not implemented yet (stub)", topic);
-	return NULL;
+	if (!g.opened || topic == NULL || cb == NULL) {
+		return NULL;
+	}
+
+	struct mros_z_subscription *s = NULL;
+
+	for (int i = 0; i < CONFIG_MROS_Z_MAX_SUBSCRIPTIONS; i++) {
+		if (!g.subs[i].used) {
+			s = &g.subs[i];
+			break;
+		}
+	}
+	if (s == NULL) {
+		LOG_ERR("too many subscriptions (CONFIG_MROS_Z_MAX_SUBSCRIPTIONS)");
+		return NULL;
+	}
+
+	int id = g.next_entity_id;
+	char lv[LIVELINESS_LEN];
+
+	if (build_data_keyexpr(s->keyexpr, sizeof(s->keyexpr), topic) < 0 ||
+	    rmw_zenoh_build_sub_liveliness(lv, sizeof(lv), g.zid, NODE_ID, id,
+					   CONFIG_MROS_Z_NODE_NAME, topic,
+					   RMW_ZENOH_STRING_TYPE_NAME,
+					   RMW_ZENOH_STRING_TYPE_HASH) < 0) {
+		LOG_ERR("topic name too long: %s", topic);
+		return NULL;
+	}
+
+	if (rmw_zenoh_declare_liveliness_token(z_loan(g.session), lv, &s->token) < 0) {
+		LOG_ERR("unable to declare subscription liveliness token");
+		return NULL;
+	}
+
+	s->cb = cb;
+	s->user_data = user_data;
+
+	z_owned_closure_sample_t closure;
+	z_view_keyexpr_t ke;
+
+	z_closure(&closure, on_sample, NULL, s);
+	z_view_keyexpr_from_str_unchecked(&ke, s->keyexpr);
+	if (z_declare_subscriber(z_loan(g.session), &s->sub, z_loan(ke), z_move(closure),
+				 NULL) < 0) {
+		LOG_ERR("unable to declare subscriber");
+		z_drop(z_move(s->token));
+		return NULL;
+	}
+
+	s->used = true;
+	g.next_entity_id++;
+
+	LOG_INF("subscription: %s", s->keyexpr);
+	return s;
 }

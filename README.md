@@ -2,8 +2,8 @@
 
 Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rmw_zenoh）のノードと、Zenoh を介して通信する。
 
-> 状態: **#5「とにかく動かす」の途中**。ディレクトリ構成とサンプルの雛形まで。
-> ライブラリ本体（`src/mros_z.c`）はスタブで、試作 `zenoh_zephyr_litex` からの移植が残っている。
+> 状態: **#5「とにかく動かす」の途中**。試作 `zenoh_zephyr_litex` の処理を `src/` へ移植済みだが、
+> **実機（Nucleo-H743ZI2）でのビルド・動作確認はまだ**。
 
 ## 当面の対象（#5）
 
@@ -62,6 +62,7 @@ west flash
 
 ## 残作業（#5）
 
-- [ ] `src/mros_z.c` の実装（試作の `rmw_zenoh_compat.c` と `ros2_pub` / `ros2_sub` から移植）
-- [ ] `workspace/*/prj.conf` の zenoh-pico / POSIX の設定を、試作の動いている `prj.conf` と照合
-- [ ] Nucleo-H743ZI2 での実機確認（Zephyr 公式ドキュメントに ZI2 の記載がないため）
+- [ ] Nucleo-H743ZI2 でビルドを通す（`west build -b nucleo_h743zi ...`）
+- [ ] `pub_string` → ROS 2（rmw_zenoh_cpp）の `ros2 topic echo /chatter` で受信できること
+- [ ] ROS 2 の `ros2 topic pub /chatter ...` → `sub_string` で受信できること
+- [ ] Nucleo-H743ZI2 固有の差異の確認（Zephyr 公式ドキュメントに ZI2 の記載がないため）

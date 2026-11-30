@@ -23,6 +23,16 @@ config MROS_Z_NODE_NAME
 	string "Node name"
 	default "mros_z_node"
 
+config MROS_Z_MAX_PUBLISHERS
+	int "Maximum number of publishers"
+	default 4
+	range 1 32
+
+config MROS_Z_MAX_SUBSCRIPTIONS
+	int "Maximum number of subscriptions"
+	default 4
+	range 1 32
+
 module = MROS_Z
 module-str = mros-z
 source "subsys/logging/Kconfig.template.log_config"

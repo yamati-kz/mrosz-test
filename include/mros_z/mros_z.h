@@ -1,8 +1,7 @@
 /*
  * mros-z public API (#5: String の Topic のみ)
  *
- * 現時点では API の形だけを定義しており、実装 (src/mros_z.c) はスタブです。
- * 試作 zenoh_zephyr_litex の ros2_pub / ros2_sub の処理を移植して実装します。
+ * スレッドセーフではない。mros_z_init と create_* は 1 つのスレッドから順に呼ぶこと。
  */
 #ifndef MROS_Z_MROS_Z_H_
 #define MROS_Z_MROS_Z_H_
