@@ -124,6 +124,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 - `pub_string`: `ros2 topic echo /chatter` で受信できた
 - `sub_string`: `ros2 topic pub` の String を受信できた
 - `ros2 topic info -v /chatter` で、`mros_z_node` が Publisher / Subscription として表示された
+- `ros2 node list` に `/mros_z_node` が表示された
 
 ## トラブル対処
 
