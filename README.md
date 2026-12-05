@@ -2,8 +2,7 @@
 
 Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rmw_zenoh）のノードと、Zenoh を介して通信する。
 
-> 状態: **#5「とにかく動かす」の途中**。試作 `zenoh_zephyr_litex` の処理を `src/` へ移植済みだが、
-> **実機（Nucleo-H743ZI2）でのビルド・動作確認はまだ**。
+> 状態: **Nucleo-H743ZI2 で `std_msgs/msg/String` の publish / subscribe を実機確認済み**（2026-12-05 時点）。
 
 ## 当面の対象（#5）
 
@@ -50,19 +49,96 @@ west flash
 
 コンソールは ST-LINK の仮想 COM ポート（115200 8N1）。
 
-## 動作確認の構成（実装が済んだあと）
+## 動作確認の構成
 
 ```
-[Nucleo-H743ZI2] --TCP--> [zenohd ルータ(ホスト)] <--> [ROS 2 (rmw_zenoh_cpp)]
+[Nucleo-H743ZI2] --TCP--> [zenoh ルータ rmw_zenohd(ホスト)] <--> [ROS 2 Jazzy (rmw_zenoh_cpp)]
 ```
 
-- ホストで `zenohd` を起動する
-- ROS 2 側は `RMW_IMPLEMENTATION=rmw_zenoh_cpp` を指定し、`ros2 topic echo /chatter` で受信、
-  `ros2 topic pub /chatter std_msgs/msg/String ...` で送信する
+確認した環境:
 
-## 残作業（#5）
+| 項目 | 内容 |
+|---|---|
+| ボード | ST Nucleo-H743ZI2（`nucleo_h743zi`） |
+| Zephyr / SDK | 4.4.0 / 1.0.1 |
+| ビルド用 PC | Ubuntu（x86） |
+| ROS 2 側 | Jetson Orin（ARM）、ROS 2 Jazzy |
 
-- [ ] Nucleo-H743ZI2 でビルドを通す（`west build -b nucleo_h743zi ...`）
-- [ ] `pub_string` → ROS 2（rmw_zenoh_cpp）の `ros2 topic echo /chatter` で受信できること
-- [ ] ROS 2 の `ros2 topic pub /chatter ...` → `sub_string` で受信できること
-- [ ] Nucleo-H743ZI2 固有の差異の確認（Zephyr 公式ドキュメントに ZI2 の記載がないため）
+このリポジトリ（テスト用）から取得する場合は、`west init` の URL を次に置き換える。
+
+```bash
+west init -m https://github.com/yamati-kz/mrosz-test --mr main .
+```
+
+### 書き込み
+
+STM32CubeProgrammer がない環境では、OpenOCD を指定する。
+
+```bash
+west flash -r openocd
+```
+
+### ルータ（ROS 2 側）
+
+```bash
+source /opt/ros/jazzy/setup.bash
+ros2 run rmw_zenoh_cpp rmw_zenohd
+```
+
+`Address already in use` の場合は、`sudo ss -ltnp | grep 7447` で起動済みか確認する。
+ホストの IP アドレスはビルド時に埋め込むため、ルータの DHCP 固定割り当てを推奨。
+
+### publish（H743ZI2 → ROS 2）
+
+```bash
+west build -b nucleo_h743zi mros-z/workspace/pub_string -p -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+```
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 daemon stop
+ros2 topic echo /chatter std_msgs/msg/String
+```
+
+### subscribe（ROS 2 → H743ZI2）
+
+```bash
+west build -b nucleo_h743zi mros-z/workspace/sub_string -p -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+```
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
+```
+
+コンソールに `sub_string: received: hello from orin` が表示される。
+
+## 確認結果
+
+- `pub_string`: `ros2 topic echo /chatter` で受信できた
+- `sub_string`: `ros2 topic pub` の String を受信できた
+- `ros2 topic info -v /chatter` で、`mros_z_node` が Publisher / Subscription として表示された
+
+## トラブル対処
+
+| 症状 | 対処 |
+|---|---|
+| `Command 'west' not found` | Zephyr の venv を有効にする |
+| `STM32_Programmer_CLI not found` | `west flash -r openocd` |
+| openocd で `read_memory ... failed` | 表示されても `wrote ... bytes` と起動ログが出れば書き込めている |
+| `net_dhcpv4_start` の incompatible pointer type | `net_if.h` を `dhcpv4.h` より先に include する（修正済み） |
+| `ros2 topic echo` の Ctrl+C で `rcl_shutdown already called` | 終了時のメッセージで、受信には影響なし |
+
+## 残作業
+
+- [x] Nucleo-H743ZI2 でビルドを通す
+- [x] `pub_string` → ROS 2（rmw_zenoh_cpp）の `ros2 topic echo /chatter` で受信
+- [x] ROS 2 の `ros2 topic pub /chatter ...` → `sub_string` で受信
+- [x] Nucleo-H743ZI2 固有の差異の確認（今回の範囲では、追加の overlay なしで動作）
+- [ ] `sub_string` の受信間隔が約 1.010 秒（送信は 1 Hz 指定）。送信周期の実測とマイコンのクロック設定を確認する
