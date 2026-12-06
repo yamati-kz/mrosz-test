@@ -144,20 +144,32 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 - [x] Nucleo-H743ZI2 固有の差異の確認（今回の範囲では、追加の overlay なしで動作）
 - [ ] `sub_string` の受信間隔が約 1.010 秒（送信は 1 Hz 指定）。送信周期の実測とマイコンのクロック設定を確認する
 
-## C++ の確認（#13 Issue A）
+## rclcpp 互換 API（#13）
+
+方針: rcl は採用せず、rclcpp 互換の独自 API を実装する（micro-ROS は目標にしない）。
+最初の合格ラインは、ROS 2 の talker/listener が無修正で H743 上で動くこと。
+
+| Issue | 内容 | 状態 | サンプル |
+|---|---|---|---|
+| A | C++17 の土台 | 完了（2026-12-06） | `workspace/cpp_check` |
+| B | Node と Publisher | 完了（2026-12-06） | `workspace/pub_string_cpp` |
+| C | Subscription と spin | 未着手 | - |
+| D | Timer と talker/listener の検証 | 未着手 | - |
+
+### Issue A: C++17 の土台
 
 ```bash
 west build -b nucleo_h743zi mros-z/workspace/cpp_check -p
 west flash -r openocd
 ```
 
-`cpp_check: OK, count=3` が出れば、`std::string`、`std::shared_ptr`、`std::function`、`std::chrono` が使える。
-ビルド後の `west build -t rom_report` と `ram_report` の値を Issue に記録する。
+- 確認: `std::string`、`std::shared_ptr`、`std::function`、`std::chrono`、`std::vector` が動作し、コンソールに `cpp_check: OK, count=3, period=1000 ms` が1秒ごとに出る
+- サイズ: FLASH 24,544 B（1.17%）、RAM 89,676 B（17.10%）
+- 例外と RTTI は無効のままで動作。libc のヒープは 64 KB（今後の調整対象）
 
-## rclcpp 互換 API（#13 Issue B）
+### Issue B: Node と Publisher
 
-`include/rclcpp/` と `include/std_msgs/msg/string.hpp` に、rclcpp 互換のヘッダを置く（今は Node と Publisher のみ）。
-サンプルは `workspace/pub_string_cpp`。
+`include/rclcpp/` と `include/std_msgs/msg/string.hpp` に、rclcpp 互換のヘッダを置く。
 
 ```bash
 west build -b nucleo_h743zi mros-z/workspace/pub_string_cpp -p -- \
@@ -165,11 +177,14 @@ west build -b nucleo_h743zi mros-z/workspace/pub_string_cpp -p -- \
 west flash -r openocd
 ```
 
-確認は、`pub_string` と同じ。orin 側で `ros2 topic echo /chatter std_msgs/msg/String` を実行し、`ros2 node list` に `/mros_z_node` が出ること。
+- 確認: orin（rmw_zenoh_cpp）の `ros2 topic echo /chatter std_msgs/msg/String` で `Hello mros-z (C++): N` を受信
+- グラフ: `ros2 node list` に `/mros_z_node`、`ros2 topic info -v /chatter` に Publisher `mros_z_node`（型ハッシュ一致）が表示された
+- サイズ: FLASH 219,644 B（10.47%）、RAM 324,476 B（61.89%）
+- 確認時の構成: ルータと ROS 2 は orin、ビルドと書き込みは別の Ubuntu PC、Zephyr 4.4.0 / SDK 1.0.1
 
 制限（以降の Issue で対応）:
 
 - ノード名は `CONFIG_MROS_Z_NODE_NAME` で固定（`Node("xxx")` の名前は無視して警告）
-- QoS は無視（深さの指定は受け取るだけ）
+- QoS は無視（深さの指定は受け取るだけ。Publisher は RELIABLE / KEEP_LAST 7 の固定値）
 - メッセージ型は `std_msgs::msg::String` のみ
 - `rclcpp::init` の前に、IPv4 アドレスの取得を済ませておく（サンプルは `net_helper_wait_ipv4`）
