@@ -156,6 +156,25 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | C | Subscription と spin | 完了（2026-12-06） | `workspace/sub_string_cpp` |
 | D | Timer と talker/listener の検証 | 完了（2026-12-06） | `workspace/ros2_talker`、`workspace/ros2_listener` |
 
+### 層の構造と、C / C++ の使い分け
+
+プロジェクトは分けず、1 つのリポジトリで層を分ける。
+
+```
+rclcpp 互換（C++）   include/rclcpp/    C++ で組む人、ROS 2 のコードをそのまま動かしたい人
+        ↓
+mros_z の C API      mros_z.h           C で組む人
+        ↓
+zenoh-pico
+```
+
+- C で組む場合は、`mros_z.h`（`mros_z_create_publisher` など）を直接使う
+- C++ の層は、ヘッダだけで、C API を呼ぶ。使わなければ ROM に入らない
+- ROS 2 との互換の処理（QoS、型ハッシュ、liveliness）は、C 層の 1 か所にある
+- 将来、C で「rcl に近い書き方」（rclc のような `init → node → publisher → executor`）の要望が出たら、別プロジェクトにせず、C API の上に薄い層（`mros_z_rclc.h` など）を足す
+- 現状の C API は、rclcpp 互換の層の下請けとして作った。C 単独で使うには、タイマーと spin が足りない
+- C++ の層は、Kconfig で切り替えられるようにする案がある（未実装）
+
 ### Issue A: C++17 の土台
 
 ```bash
