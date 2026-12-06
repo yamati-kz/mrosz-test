@@ -142,7 +142,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 - [x] `pub_string` → ROS 2（rmw_zenoh_cpp）の `ros2 topic echo /chatter` で受信
 - [x] ROS 2 の `ros2 topic pub /chatter ...` → `sub_string` で受信
 - [x] Nucleo-H743ZI2 固有の差異の確認（今回の範囲では、追加の overlay なしで動作）
-- [ ] `sub_string` の受信間隔が約 1.010 秒（送信は 1 Hz 指定）。送信周期の実測とマイコンのクロック設定を確認する
+- [ ] `sub_string` の受信間隔が約 1.010 秒（送信は 1 Hz 指定）。マイコンの時計が約 1% 速いことが原因とみられる（[#20](https://github.com/yamati-kz/mrosz-test/issues/20) で調査）
 
 ## rclcpp 互換 API（#13）
 
@@ -246,4 +246,4 @@ west flash -r openocd
 - 周期: `ros2 topic hz /topic` は 2.020 Hz（0.5 s 指定、間隔 0.494〜0.496 s、標準偏差 0.6 ms）。ばらつきは小さく、ずれの積み上がりはない
 - `rclcpp::init` の中で DHCPv4 を待つので、公式の `main()` のままで動く
 
-未解決: 周期が約 1% 速い（マイコンの 500 ms が、実時間で約 495 ms）。以前の C 版サンプルの受信間隔（約 1.010 秒）と同じ向き・同じ大きさで、タイマの実装ではなく、マイコンの時計設定（Zephyr が想定する CPU 周波数と実際の周波数のずれ）が原因とみられる。別 Issue で調べる。
+未解決（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)）: 周期が約 1% 速い（マイコンの 500 ms が、実時間で約 495 ms）。以前の C 版サンプルの受信間隔（約 1.010 秒）と同じ向き・同じ大きさで、タイマの実装ではなく、マイコンの時計設定（Zephyr が想定する CPU 周波数と実際の周波数のずれ）が原因とみられる。別 Issue で調べる。
