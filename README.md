@@ -247,3 +247,34 @@ west flash -r openocd
 - `rclcpp::init` の中で DHCPv4 を待つので、公式の `main()` のままで動く
 
 未解決（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)）: 周期が約 1% 速い（マイコンの 500 ms が、実時間で約 495 ms）。以前の C 版サンプルの受信間隔（約 1.010 秒）と同じ向き・同じ大きさで、タイマの実装ではなく、マイコンの時計設定（Zephyr が想定する CPU 周波数と実際の周波数のずれ）が原因とみられる。別 Issue で調べる。
+
+## メッセージ型の追加（String 以外）
+
+mros2-mbed / mros2-esp32 のサンプルが使う型に対応した。`.msg` から、構造体、CDR の変換、型名、型ハッシュを持つヘッダを生成する。
+
+| パッケージ | 型 | サンプル |
+|---|---|---|
+| `std_msgs` | `String`、`Bool`、`Int32`、`Float32`、`Float64`、`UInt16`、`UInt32`、`Header` | `pub_float32_cpp`、`sub_uint16_cpp`（`pub_string_cpp` など） |
+| `geometry_msgs` | `Vector3`、`Point`、`Quaternion`、`Pose`、`Twist` | `pub_twist_cpp`（`/cmd_vel`）、`sub_pose_cpp`（`/pose`） |
+| `sensor_msgs` | `Image` | `pub_image_cpp`（`/image`、mono8 の 32x24） |
+| `builtin_interfaces` | `Time` | （`Header` と `Image` が使う） |
+
+使い方は、これまでの API と同じ。
+
+```cpp
+#include "geometry_msgs/msg/twist.hpp"
+auto pub = node->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 10);
+```
+
+型を足すには、`msgs/<パッケージ>/msg/<型名>.msg` を置いて、ヘッダを生成する。
+
+```bash
+python3 tools/mros_z_gen.py                                  # include/ にヘッダを生成する
+python3 tools/mros_z_gen.py --verify-ros /opt/ros/jazzy/share   # ROS 2 の PC で、型ハッシュを ROS 2 の値と照合する
+tests/host/run.sh                                            # PC 上のテスト（Zephyr は不要）
+```
+
+- 型ハッシュ（`RIHS01_...`）は、ROS 2 の型記述（REP-2011）から計算する。`std_msgs/msg/String` が ROS 2 の値と一致することを確認済み。他の型は、`--verify-ros` で照合する
+- ヘッダの名前は rosidl と同じ変換（`UInt16` → `u_int16.hpp`）
+- 同じ仕組みで、`String` も CDR の汎用の経路を通る（C 層の `mros_z_*_raw` API）
+- 制限: 定数（`uint8 FOO=1`）は無視する。固定長配列（`T[N]`）は生成するが未検証。`Image` は、大きい画像だと zenoh-pico のバッチサイズと RAM の調整が必要

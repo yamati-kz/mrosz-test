@@ -1,57 +1,51 @@
-/* std_msgs/msg/String 互換 (#13 B)。後で .msg からの自動生成に置き換える（#9） */
+// 自動生成: tools/mros_z_gen.py（msgs/std_msgs/msg/String.msg）。手で編集しない
 #ifndef STD_MSGS_MSG_STRING_HPP_
 #define STD_MSGS_MSG_STRING_HPP_
 
-#include <memory>
+#include <cstdint>
 #include <string>
+#include <vector>
 
-#include <mros_z/mros_z.h>
-
-#include "rclcpp/detail/message_traits.hpp"
+#include "mros_z/cdr.hpp"
+#include "mros_z/message_info.hpp"
 
 namespace std_msgs {
 namespace msg {
 
 struct String {
-	std::string data;
+	std::string data{};
 };
 
 } // namespace msg
 } // namespace std_msgs
 
-namespace rclcpp {
-namespace detail {
+namespace mros_z {
 
 template <>
-struct MessageTraits<std_msgs::msg::String> {
-	static void *create_publisher(const char *topic)
+struct Info<std_msgs::msg::String> {
+	static constexpr const char *type_name = "std_msgs::msg::dds_::String_";
+	static constexpr const char *type_hash = "RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18";
+};
+
+namespace cdr {
+
+template <>
+struct Codec<std_msgs::msg::String, void> {
+	static void write(Writer &w, const std_msgs::msg::String &m)
 	{
-		return mros_z_create_publisher_string(topic);
+		Codec<std::string>::write(w, m.data);
 	}
 
-	/* raw_cb は zenoh の受信スレッドから呼ばれる。data は文字列（NUL 終端） */
-	static void *create_subscription(const char *topic,
-					 void (*raw_cb)(const char *, void *), void *user_data)
+	static bool read(Reader &r, std_msgs::msg::String &m)
 	{
-		return mros_z_create_subscription_string(topic, raw_cb, user_data);
-	}
-
-	static std::shared_ptr<std_msgs::msg::String> from_raw(const char *data)
-	{
-		auto msg = std::make_shared<std_msgs::msg::String>();
-
-		msg->data = data;
-		return msg;
-	}
-
-	static int publish(void *handle, const std_msgs::msg::String &msg)
-	{
-		return mros_z_publish_string(static_cast<mros_z_publisher_t *>(handle),
-					     msg.data.c_str());
+		if (!Codec<std::string>::read(r, m.data)) {
+			return false;
+		}
+		return true;
 	}
 };
 
-} // namespace detail
-} // namespace rclcpp
+} // namespace cdr
+} // namespace mros_z
 
 #endif /* STD_MSGS_MSG_STRING_HPP_ */

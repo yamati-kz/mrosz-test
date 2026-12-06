@@ -9,6 +9,7 @@
 #define RCLCPP_SUBSCRIPTION_HPP_
 
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -17,6 +18,7 @@
 #include <utility>
 
 #include <zephyr/kernel.h>
+#include <zephyr/sys/printk.h>
 
 #include "rclcpp/detail/message_traits.hpp"
 #include "rclcpp/detail/wake.hpp"
@@ -106,10 +108,15 @@ private:
 	}
 
 	/* zenoh の受信スレッドから呼ばれる。ここではキューに積むだけ */
-	static void on_raw(const char *data, void *arg)
+	static void on_raw(const uint8_t *data, size_t len, void *arg)
 	{
 		auto *self = static_cast<Subscription<MessageT> *>(arg);
-		auto msg = Traits::from_raw(data);
+		auto msg = Traits::from_raw(data, len);
+
+		if (!msg) {
+			printk("[WARN] [mros_z]: dropped a message that could not be decoded\n");
+			return;
+		}
 
 		k_mutex_lock(&self->mutex_, K_FOREVER);
 		if (self->queue_.size() >= self->depth_) {

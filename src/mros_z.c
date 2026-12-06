@@ -51,6 +51,7 @@ struct mros_z_subscription {
 	z_owned_liveliness_token_t token;
 	z_owned_subscriber_t sub;
 	mros_z_string_cb_t cb;
+	mros_z_raw_cb_t raw_cb;
 	void *user_data;
 };
 
@@ -65,13 +66,14 @@ static struct {
 } g;
 
 /* "chatter" / "/chatter" -> "<domain>/chatter/<type>/<hash>" */
-static int build_data_keyexpr(char *buf, size_t len, const char *topic)
+static int build_data_keyexpr(char *buf, size_t len, const char *topic, const char *type_name,
+			      const char *type_hash)
 {
 	if (topic[0] == '/') {
 		topic++;
 	}
-	int ret = snprintk(buf, len, "%d/%s/%s/%s", RMW_ZENOH_DOMAIN_ID, topic,
-			   RMW_ZENOH_STRING_TYPE_NAME, RMW_ZENOH_STRING_TYPE_HASH);
+	int ret = snprintk(buf, len, "%d/%s/%s/%s", RMW_ZENOH_DOMAIN_ID, topic, type_name,
+			   type_hash);
 
 	return (ret < 0 || (size_t)ret >= len) ? -ENOMEM : 0;
 }
@@ -210,7 +212,8 @@ void mros_z_fini(void)
 	memset(&g, 0, sizeof(g));
 }
 
-mros_z_publisher_t *mros_z_create_publisher_string(const char *topic)
+static mros_z_publisher_t *create_publisher(const char *topic, const char *type_name,
+					   const char *type_hash)
 {
 	if (!g.opened || topic == NULL) {
 		return NULL;
@@ -232,11 +235,10 @@ mros_z_publisher_t *mros_z_create_publisher_string(const char *topic)
 	int id = g.next_entity_id;
 	char lv[LIVELINESS_LEN];
 
-	if (build_data_keyexpr(p->keyexpr, sizeof(p->keyexpr), topic) < 0 ||
+	if (build_data_keyexpr(p->keyexpr, sizeof(p->keyexpr), topic, type_name, type_hash) < 0 ||
 	    rmw_zenoh_build_pub_liveliness(lv, sizeof(lv), g.zid, NODE_ID, id,
 					   CONFIG_MROS_Z_NODE_NAME, topic,
-					   RMW_ZENOH_STRING_TYPE_NAME,
-					   RMW_ZENOH_STRING_TYPE_HASH) < 0) {
+					   type_name, type_hash) < 0) {
 		LOG_ERR("topic name too long: %s", topic);
 		return NULL;
 	}
@@ -264,29 +266,20 @@ mros_z_publisher_t *mros_z_create_publisher_string(const char *topic)
 	return p;
 }
 
-int mros_z_publish_string(mros_z_publisher_t *pub, const char *data)
+static int publish_payload(mros_z_publisher_t *pub, z_owned_bytes_t *payload)
 {
-	if (pub == NULL || !pub->used || data == NULL) {
-		return -EINVAL;
-	}
-
-	z_owned_bytes_t payload;
 	z_owned_bytes_t attachment;
 	z_owned_encoding_t encoding;
 	int ret;
 
-	ret = rmw_zenoh_serialize_string_payload(&payload, data);
-	if (ret < 0) {
-		return ret;
-	}
 	ret = rmw_zenoh_build_attachment(&attachment, pub->seq, rmw_zenoh_now_ns(), pub->gid);
 	if (ret < 0) {
-		z_drop(z_move(payload));
+		z_drop(z_move(*payload));
 		return ret;
 	}
 	ret = rmw_zenoh_make_cdr_encoding(&encoding);
 	if (ret < 0) {
-		z_drop(z_move(payload));
+		z_drop(z_move(*payload));
 		z_drop(z_move(attachment));
 		return ret;
 	}
@@ -297,17 +290,58 @@ int mros_z_publish_string(mros_z_publisher_t *pub, const char *data)
 	opts.encoding = z_move(encoding);
 	opts.attachment = z_move(attachment);
 
-	if (z_publisher_put(z_loan(pub->pub), z_move(payload), &opts) < 0) {
+	if (z_publisher_put(z_loan(pub->pub), z_move(*payload), &opts) < 0) {
 		return -EIO;
 	}
 	pub->seq++;
 	return 0;
 }
 
+int mros_z_publish_string(mros_z_publisher_t *pub, const char *data)
+{
+	if (pub == NULL || !pub->used || data == NULL) {
+		return -EINVAL;
+	}
+
+	z_owned_bytes_t payload;
+	int ret = rmw_zenoh_serialize_string_payload(&payload, data);
+
+	if (ret < 0) {
+		return ret;
+	}
+	return publish_payload(pub, &payload);
+}
+
+int mros_z_publish_raw(mros_z_publisher_t *pub, const uint8_t *cdr, size_t len)
+{
+	if (pub == NULL || !pub->used || cdr == NULL || len < 4) {
+		return -EINVAL;
+	}
+
+	z_owned_bytes_t payload;
+
+	if (z_bytes_copy_from_buf(&payload, cdr, len) < 0) {
+		return -ENOMEM;
+	}
+	return publish_payload(pub, &payload);
+}
+
 static void on_sample(z_loaned_sample_t *sample, void *arg)
 {
 	struct mros_z_subscription *s = arg;
 	char text[STRING_BUF_LEN];
+
+	if (s->raw_cb != NULL) {
+		z_owned_slice_t slice;
+
+		if (z_bytes_to_slice(z_sample_payload(sample), &slice) < 0) {
+			LOG_ERR("unable to read the payload");
+			return;
+		}
+		s->raw_cb(z_slice_data(z_loan(slice)), z_slice_len(z_loan(slice)), s->user_data);
+		z_drop(z_move(slice));
+		return;
+	}
 
 	if (rmw_zenoh_deserialize_string_payload(z_sample_payload(sample), text, sizeof(text)) <
 	    0) {
@@ -319,11 +353,11 @@ static void on_sample(z_loaned_sample_t *sample, void *arg)
 	}
 }
 
-mros_z_subscription_t *mros_z_create_subscription_string(const char *topic,
-							 mros_z_string_cb_t cb,
-							 void *user_data)
+static mros_z_subscription_t *create_subscription(const char *topic, const char *type_name,
+						  const char *type_hash, mros_z_string_cb_t cb,
+						  mros_z_raw_cb_t raw_cb, void *user_data)
 {
-	if (!g.opened || topic == NULL || cb == NULL) {
+	if (!g.opened || topic == NULL || (cb == NULL && raw_cb == NULL)) {
 		return NULL;
 	}
 
@@ -343,11 +377,10 @@ mros_z_subscription_t *mros_z_create_subscription_string(const char *topic,
 	int id = g.next_entity_id;
 	char lv[LIVELINESS_LEN];
 
-	if (build_data_keyexpr(s->keyexpr, sizeof(s->keyexpr), topic) < 0 ||
+	if (build_data_keyexpr(s->keyexpr, sizeof(s->keyexpr), topic, type_name, type_hash) < 0 ||
 	    rmw_zenoh_build_sub_liveliness(lv, sizeof(lv), g.zid, NODE_ID, id,
 					   CONFIG_MROS_Z_NODE_NAME, topic,
-					   RMW_ZENOH_STRING_TYPE_NAME,
-					   RMW_ZENOH_STRING_TYPE_HASH) < 0) {
+					   type_name, type_hash) < 0) {
 		LOG_ERR("topic name too long: %s", topic);
 		return NULL;
 	}
@@ -358,6 +391,7 @@ mros_z_subscription_t *mros_z_create_subscription_string(const char *topic,
 	}
 
 	s->cb = cb;
+	s->raw_cb = raw_cb;
 	s->user_data = user_data;
 
 	z_owned_closure_sample_t closure;
@@ -377,4 +411,36 @@ mros_z_subscription_t *mros_z_create_subscription_string(const char *topic,
 
 	LOG_INF("subscription: %s", s->keyexpr);
 	return s;
+}
+
+mros_z_publisher_t *mros_z_create_publisher_string(const char *topic)
+{
+	return create_publisher(topic, RMW_ZENOH_STRING_TYPE_NAME, RMW_ZENOH_STRING_TYPE_HASH);
+}
+
+mros_z_publisher_t *mros_z_create_publisher_raw(const char *topic, const char *type_name,
+						const char *type_hash)
+{
+	if (type_name == NULL || type_hash == NULL) {
+		return NULL;
+	}
+	return create_publisher(topic, type_name, type_hash);
+}
+
+mros_z_subscription_t *mros_z_create_subscription_string(const char *topic,
+							 mros_z_string_cb_t cb,
+							 void *user_data)
+{
+	return create_subscription(topic, RMW_ZENOH_STRING_TYPE_NAME,
+				   RMW_ZENOH_STRING_TYPE_HASH, cb, NULL, user_data);
+}
+
+mros_z_subscription_t *mros_z_create_subscription_raw(const char *topic, const char *type_name,
+						      const char *type_hash, mros_z_raw_cb_t cb,
+						      void *user_data)
+{
+	if (type_name == NULL || type_hash == NULL) {
+		return NULL;
+	}
+	return create_subscription(topic, type_name, type_hash, NULL, cb, user_data);
 }

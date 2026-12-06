@@ -1,12 +1,22 @@
 /*
- * メッセージ型ごとの対応表 (#13 B)
- * 型を増やすときは、std_msgs/msg/string.hpp と同じように特殊化を足す（#9）。
- * 未対応の型は、ここの static_assert でコンパイルエラーになる。
+ * メッセージ型ごとの対応表 (#13 B、#msg-types で CDR に一般化)
+ *
+ * 型の情報（型名、型ハッシュ）は mros_z::Info<T>、CDR の変換は mros_z::cdr::Codec<T> から取る。
+ * どちらも、tools/mros_z_gen.py が生成するヘッダで定義される。
+ * 未対応の型は、mros_z::Info の static_assert でコンパイルエラーになる。
  */
 #ifndef RCLCPP_DETAIL_MESSAGE_TRAITS_HPP_
 #define RCLCPP_DETAIL_MESSAGE_TRAITS_HPP_
 
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <type_traits>
+
+#include <mros_z/mros_z.h>
+
+#include "mros_z/cdr.hpp"
+#include "mros_z/message_info.hpp"
 
 namespace rclcpp {
 namespace detail {
@@ -16,8 +26,46 @@ struct always_false : std::false_type {};
 
 template <typename MessageT>
 struct MessageTraits {
-	static_assert(always_false<MessageT>::value,
-		      "mros-z: このメッセージ型にはまだ対応していません");
+	using Info = mros_z::Info<MessageT>;
+
+	static void *create_publisher(const char *topic)
+	{
+		return mros_z_create_publisher_raw(topic, Info::type_name, Info::type_hash);
+	}
+
+	static int publish(void *handle, const MessageT &msg)
+	{
+		mros_z::cdr::Writer w;
+
+		mros_z::cdr::Codec<MessageT>::write(w, msg);
+		return mros_z_publish_raw(static_cast<mros_z_publisher_t *>(handle), w.data(),
+					  w.size());
+	}
+
+	/* raw_cb は zenoh の受信スレッドから呼ばれる */
+	static void *create_subscription(const char *topic,
+					 void (*raw_cb)(const uint8_t *, size_t, void *),
+					 void *user_data)
+	{
+		return mros_z_create_subscription_raw(topic, Info::type_name, Info::type_hash,
+						      raw_cb, user_data);
+	}
+
+	/* 変換に失敗したら nullptr */
+	static std::shared_ptr<MessageT> from_raw(const uint8_t *data, size_t len)
+	{
+		mros_z::cdr::Reader r(data, len);
+
+		if (!r.ok()) {
+			return nullptr;
+		}
+		auto msg = std::make_shared<MessageT>();
+
+		if (!mros_z::cdr::Codec<MessageT>::read(r, *msg) || !r.ok()) {
+			return nullptr;
+		}
+		return msg;
+	}
 };
 
 } // namespace detail

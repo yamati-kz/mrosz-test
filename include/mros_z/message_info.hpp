@@ -1,0 +1,25 @@
+/*
+ * メッセージ型の情報 (#msg-types)
+ * 生成されたヘッダ（tools/mros_z_gen.py）が、型ごとに Info<T> を特殊化する。
+ */
+#ifndef MROS_Z_MESSAGE_INFO_HPP_
+#define MROS_Z_MESSAGE_INFO_HPP_
+
+#include <type_traits>
+
+namespace mros_z {
+
+template <typename T>
+struct always_false : std::false_type {};
+
+/* type_name: "std_msgs::msg::dds_::String_"、type_hash: "RIHS01_..." */
+template <typename MessageT>
+struct Info {
+	static_assert(always_false<MessageT>::value,
+		      "mros-z: このメッセージ型にはまだ対応していません"
+		      "（tools/mros_z_gen.py で生成してください）");
+};
+
+} // namespace mros_z
+
+#endif /* MROS_Z_MESSAGE_INFO_HPP_ */
