@@ -274,7 +274,40 @@ python3 tools/mros_z_gen.py --verify-ros /opt/ros/jazzy/share   # ROS 2 の PC �
 tests/host/run.sh                                            # PC 上のテスト（Zephyr は不要）
 ```
 
-- 型ハッシュ（`RIHS01_...`）は、ROS 2 の型記述（REP-2011）から計算する。`std_msgs/msg/String` が ROS 2 の値と一致することを確認済み。他の型は、`--verify-ros` で照合する
+- 型ハッシュ（`RIHS01_...`）は、ROS 2 の型記述（REP-2011）から計算する。`--verify-ros` で、全 15 型が ROS 2 Jazzy の値と一致することを確認済み
 - ヘッダの名前は rosidl と同じ変換（`UInt16` → `u_int16.hpp`）
 - 同じ仕組みで、`String` も CDR の汎用の経路を通る（C 層の `mros_z_*_raw` API）
 - 制限: 定数（`uint8 FOO=1`）は無視する。固定長配列（`T[N]`）は生成するが未検証。`Image` は、大きい画像だと zenoh-pico のバッチサイズと RAM の調整が必要
+
+### 動作確認の結果（Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）
+
+| 項目 | 結果 |
+|---|---|
+| 型ハッシュ 15 型（`--verify-ros`） | 一致 |
+| PC 上のホストテスト（CDR のバイト列、境界、不正な入力） | 合格 |
+| `String`（`ros2_talker`、既存サンプルの回帰） | 動作、orin で受信 |
+| `Twist` 送信（`pub_twist_cpp`） | 動作、orin の `ros2 topic echo /cmd_vel geometry_msgs/msg/Twist` で、マイコンのログと同じ値を受信 |
+| `Pose` 受信（`sub_pose_cpp`） | 未確認 |
+| `UInt16` 受信（`sub_uint16_cpp`） | 未確認 |
+| `Float32` 送信（`pub_float32_cpp`） | 未確認 |
+| `Image` 送信（`pub_image_cpp`） | 未確認 |
+
+- `Twist` で、`double` の 8 バイト境界と、入れ子の構造体（`linear` / `angular`）の CDR 変換が、ROS 2 側と合うことを確認した
+- orin の表示 `0.30000000000000004` は、サンプルが `0.1 * 3` を倍精度で計算した結果で、誤差ではない
+- 確認の手順（orin 側）
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 topic echo /cmd_vel geometry_msgs/msg/Twist                  # pub_twist_cpp
+ros2 topic pub -r 1 /pose geometry_msgs/msg/Pose "{position: {x: 1.0, y: 2.0, z: 3.0}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}}"   # sub_pose_cpp
+ros2 topic pub -r 1 /uint16 std_msgs/msg/UInt16 "{data: 1234}"    # sub_uint16_cpp
+ros2 topic echo /float32 std_msgs/msg/Float32                     # pub_float32_cpp
+ros2 topic echo /image sensor_msgs/msg/Image --no-arr             # pub_image_cpp
+```
+
+### 残りの作業
+
+- 上の「未確認」の 4 サンプルを、実機で確認する
+- 確認後に、`feature/msg-types` を `main` に反映する
+- 周期が約 1% 速い件は、#20 で扱う
