@@ -143,3 +143,13 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 - [x] ROS 2 の `ros2 topic pub /chatter ...` → `sub_string` で受信
 - [x] Nucleo-H743ZI2 固有の差異の確認（今回の範囲では、追加の overlay なしで動作）
 - [ ] `sub_string` の受信間隔が約 1.010 秒（送信は 1 Hz 指定）。送信周期の実測とマイコンのクロック設定を確認する
+
+## C++ の確認（#13 Issue A）
+
+```bash
+west build -b nucleo_h743zi mros-z/workspace/cpp_check -p
+west flash -r openocd
+```
+
+`cpp_check: OK, count=3` が出れば、`std::string`、`std::shared_ptr`、`std::function`、`std::chrono` が使える。
+ビルド後の `west build -t rom_report` と `ram_report` の値を Issue に記録する。
