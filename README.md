@@ -153,3 +153,23 @@ west flash -r openocd
 
 `cpp_check: OK, count=3` が出れば、`std::string`、`std::shared_ptr`、`std::function`、`std::chrono` が使える。
 ビルド後の `west build -t rom_report` と `ram_report` の値を Issue に記録する。
+
+## rclcpp 互換 API（#13 Issue B）
+
+`include/rclcpp/` と `include/std_msgs/msg/string.hpp` に、rclcpp 互換のヘッダを置く（今は Node と Publisher のみ）。
+サンプルは `workspace/pub_string_cpp`。
+
+```bash
+west build -b nucleo_h743zi mros-z/workspace/pub_string_cpp -p -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+```
+
+確認は、`pub_string` と同じ。orin 側で `ros2 topic echo /chatter std_msgs/msg/String` を実行し、`ros2 node list` に `/mros_z_node` が出ること。
+
+制限（以降の Issue で対応）:
+
+- ノード名は `CONFIG_MROS_Z_NODE_NAME` で固定（`Node("xxx")` の名前は無視して警告）
+- QoS は無視（深さの指定は受け取るだけ）
+- メッセージ型は `std_msgs::msg::String` のみ
+- `rclcpp::init` の前に、IPv4 アドレスの取得を済ませておく（サンプルは `net_helper_wait_ipv4`）
