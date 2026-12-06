@@ -23,6 +23,20 @@ config MROS_Z_NODE_NAME
 	string "Node name"
 	default "mros_z_node"
 
+config MROS_Z_WAIT_NETWORK
+	bool "Wait for an IPv4 address (DHCPv4) in mros_z_init"
+	default y
+	depends on NET_DHCPV4
+	help
+	  mros_z_init() starts DHCPv4 and waits until an IPv4 address is assigned
+	  (it returns at once if the interface already has one). This lets an
+	  unmodified ROS 2 sample, which only calls rclcpp::init(), run as is.
+
+config MROS_Z_NETWORK_TIMEOUT_SEC
+	int "Timeout for the IPv4 address (seconds)"
+	default 60
+	depends on MROS_Z_WAIT_NETWORK
+
 config MROS_Z_MAX_PUBLISHERS
 	int "Maximum number of publishers"
 	default 4

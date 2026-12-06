@@ -154,7 +154,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | A | C++17 の土台 | 完了（2026-12-06） | `workspace/cpp_check` |
 | B | Node と Publisher | 完了（2026-12-06） | `workspace/pub_string_cpp` |
 | C | Subscription と spin | 完了（2026-12-06） | `workspace/sub_string_cpp` |
-| D | Timer と talker/listener の検証 | 未着手 | - |
+| D | Timer と talker/listener の検証 | 実装済み・実機確認待ち | `workspace/ros2_talker`、`workspace/ros2_listener` |
 
 ### Issue A: C++17 の土台
 
@@ -212,3 +212,29 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 - 受信は zenoh のスレッドでキューに積み、コールバックは `rclcpp::spin(node)` / `rclcpp::spin_some(node)` を呼んだスレッドで実行する
 - キューの深さは QoS の depth（例: `10`）。超えたら古いものから捨てる
 - サンプルは ROS 2 の minimal_subscriber と同じ形（`rclcpp::Node` を継承し、メンバ関数を `std::bind`）
+
+### Issue D: Timer と、公式 talker/listener の無修正ビルド
+
+- `create_wall_timer(period, callback)`: `500ms` や `1s` などの `std::chrono` を受け付ける。呼ばれるのは `spin` / `spin_some` の中
+- 周期は期限の積み上げで管理する（コールバックの実行時間では周期がずれない）。1 周期以上遅れたときは、まとめて呼ばず、今から数え直す
+- `mros_z_init`（`rclcpp::init` から呼ばれる）が、IPv4 アドレス（DHCPv4）が付くまで待つ（`CONFIG_MROS_Z_WAIT_NETWORK`、既定で有効）。公式サンプルは `main()` でネットワークを待たないため
+- `workspace/ros2_talker` と `workspace/ros2_listener` は、ROS 2 公式の minimal_publisher / minimal_subscriber（メンバ関数版）のソースを、**コピーせず、修正せずに**、CMake から直接参照してビルドする
+
+```bash
+# 1. 公式サンプルを取得する（1 回だけ）
+git clone -b jazzy https://github.com/ros2/examples ~/ros2_examples
+
+# 2. talker（orin で `ros2 topic echo /topic std_msgs/msg/String`）
+west build -b nucleo_h743zi mros-z/workspace/ros2_talker -p -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+
+# 3. listener（orin で `ros2 topic pub /topic std_msgs/msg/String "{data: 'hello'}"`）
+west build -b nucleo_h743zi mros-z/workspace/ros2_listener -p -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+```
+
+- 周期の確認: talker は 500 ms 周期なので、orin で `ros2 topic hz /topic` を実行し、約 2.000 Hz になること
+- 公式サンプルのノード名（`minimal_publisher` など）は、`CONFIG_MROS_Z_NODE_NAME`（既定 `mros_z_node`）に置き換わり、起動時に警告が出る。公式の名前にしたい場合は `-DCONFIG_MROS_Z_NODE_NAME=\"minimal_publisher\"` を付ける
+- 公式の `main(int argc, char * argv[])` は、Zephyr の `main(void)` 呼び出しで argc/argv が不定になるが、`rclcpp::init` は引数を使わないので影響しない

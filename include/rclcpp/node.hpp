@@ -2,17 +2,22 @@
 #ifndef RCLCPP_NODE_HPP_
 #define RCLCPP_NODE_HPP_
 
+#include <chrono>
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
 #include "rclcpp/logging.hpp"
 #include "rclcpp/publisher.hpp"
 #include "rclcpp/qos.hpp"
 #include "rclcpp/subscription.hpp"
+#include "rclcpp/timer.hpp"
 
 namespace rclcpp {
 
@@ -66,17 +71,58 @@ public:
 		return sub;
 	}
 
-	/* 溜まっているメッセージのコールバックを全部呼ぶ（spin_some の本体） */
+	/*
+	 * 周期 period で callback（引数なし）を呼ぶタイマを作る。呼ばれるのは spin / spin_some の中。
+	 * 例: create_wall_timer(500ms, std::bind(&MinimalPublisher::timer_callback, this))
+	 */
+	template <typename DurationRepT, typename DurationT, typename CallbackT>
+	TimerBase::SharedPtr create_wall_timer(std::chrono::duration<DurationRepT, DurationT> period,
+					       CallbackT callback)
+	{
+		auto period_ms =
+			std::chrono::duration_cast<std::chrono::milliseconds>(period).count();
+		auto timer = std::make_shared<TimerBase>(static_cast<int64_t>(period_ms),
+							 k_uptime_get(),
+							 std::function<void()>(std::move(callback)));
+
+		timers_.push_back(timer);
+		return timer;
+	}
+
+	/* 溜まっているメッセージと、期限の来たタイマのコールバックを呼ぶ（spin_some の本体） */
 	void execute_pending()
 	{
 		for (auto &sub : subscriptions_) {
 			sub->execute_pending();
 		}
+
+		int64_t now = k_uptime_get();
+
+		for (auto &timer : timers_) {
+			timer->execute_if_due(now);
+		}
+	}
+
+	/* 次のタイマの期限までの ms。max_ms が上限（タイマがなければ max_ms） */
+	int64_t wait_time_ms(int64_t max_ms) const
+	{
+		int64_t now = k_uptime_get();
+		int64_t wait = max_ms;
+
+		for (const auto &timer : timers_) {
+			int64_t t = timer->time_until_next_ms(now);
+
+			if (t >= 0 && t < wait) {
+				wait = t;
+			}
+		}
+		return wait;
 	}
 
 private:
 	std::string name_;
 	std::vector<std::shared_ptr<SubscriptionBase>> subscriptions_;
+	std::vector<TimerBase::SharedPtr> timers_;
 };
 
 } // namespace rclcpp

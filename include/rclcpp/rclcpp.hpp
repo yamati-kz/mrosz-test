@@ -13,6 +13,7 @@
 #include "rclcpp/publisher.hpp"
 #include "rclcpp/qos.hpp"
 #include "rclcpp/subscription.hpp"
+#include "rclcpp/timer.hpp"
 
 namespace rclcpp {
 
@@ -64,7 +65,8 @@ inline void spin_some(const std::shared_ptr<Node> &node)
 inline void spin(const std::shared_ptr<Node> &node)
 {
 	while (ok()) {
-		k_sem_take(&detail::wake_sem(), K_MSEC(100));
+		/* 受信かタイマの期限まで待つ（最長 100 ms） */
+		k_sem_take(&detail::wake_sem(), K_MSEC(node->wait_time_ms(100)));
 		node->execute_pending();
 	}
 }
