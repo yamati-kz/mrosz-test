@@ -154,7 +154,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | A | C++17 の土台 | 完了（2026-12-06） | `workspace/cpp_check` |
 | B | Node と Publisher | 完了（2026-12-06） | `workspace/pub_string_cpp` |
 | C | Subscription と spin | 完了（2026-12-06） | `workspace/sub_string_cpp` |
-| D | Timer と talker/listener の検証 | 実装済み・実機確認待ち | `workspace/ros2_talker`、`workspace/ros2_listener` |
+| D | Timer と talker/listener の検証 | 完了（2026-12-06） | `workspace/ros2_talker`、`workspace/ros2_listener` |
 
 ### Issue A: C++17 の土台
 
@@ -238,3 +238,12 @@ west flash -r openocd
 - 周期の確認: talker は 500 ms 周期なので、orin で `ros2 topic hz /topic` を実行し、約 2.000 Hz になること
 - 公式サンプルのノード名（`minimal_publisher` など）は、`CONFIG_MROS_Z_NODE_NAME`（既定 `mros_z_node`）に置き換わり、起動時に警告が出る。公式の名前にしたい場合は `-DCONFIG_MROS_Z_NODE_NAME=\"minimal_publisher\"` を付ける
 - 公式の `main(int argc, char * argv[])` は、Zephyr の `main(void)` 呼び出しで argc/argv が不定になるが、`rclcpp::init` は引数を使わないので影響しない
+
+確認結果（Nucleo-H743ZI2、orin: rmw_zenoh_cpp）:
+
+- talker（公式 minimal_publisher、無修正）: `ros2 topic echo /topic` で `Hello, world! N` を連続して受信できた（欠落なし）。FLASH 221,584 B（10.57%）、RAM 324,476 B（61.89%）
+- listener（公式 minimal_subscriber、無修正）: `ros2 topic pub /topic ...` の String を、すべて受信できた（8 回送信、8 回受信）
+- 周期: `ros2 topic hz /topic` は 2.020 Hz（0.5 s 指定、間隔 0.494〜0.496 s、標準偏差 0.6 ms）。ばらつきは小さく、ずれの積み上がりはない
+- `rclcpp::init` の中で DHCPv4 を待つので、公式の `main()` のままで動く
+
+未解決: 周期が約 1% 速い（マイコンの 500 ms が、実時間で約 495 ms）。以前の C 版サンプルの受信間隔（約 1.010 秒）と同じ向き・同じ大きさで、タイマの実装ではなく、マイコンの時計設定（Zephyr が想定する CPU 周波数と実際の周波数のずれ）が原因とみられる。別 Issue で調べる。
