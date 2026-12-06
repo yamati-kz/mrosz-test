@@ -2,6 +2,7 @@
 #ifndef STD_MSGS_MSG_STRING_HPP_
 #define STD_MSGS_MSG_STRING_HPP_
 
+#include <memory>
 #include <string>
 
 #include <mros_z/mros_z.h>
@@ -26,6 +27,21 @@ struct MessageTraits<std_msgs::msg::String> {
 	static void *create_publisher(const char *topic)
 	{
 		return mros_z_create_publisher_string(topic);
+	}
+
+	/* raw_cb は zenoh の受信スレッドから呼ばれる。data は文字列（NUL 終端） */
+	static void *create_subscription(const char *topic,
+					 void (*raw_cb)(const char *, void *), void *user_data)
+	{
+		return mros_z_create_subscription_string(topic, raw_cb, user_data);
+	}
+
+	static std::shared_ptr<std_msgs::msg::String> from_raw(const char *data)
+	{
+		auto msg = std::make_shared<std_msgs::msg::String>();
+
+		msg->data = data;
+		return msg;
 	}
 
 	static int publish(void *handle, const std_msgs::msg::String &msg)

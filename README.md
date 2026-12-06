@@ -153,7 +153,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 |---|---|---|---|
 | A | C++17 の土台 | 完了（2026-12-06） | `workspace/cpp_check` |
 | B | Node と Publisher | 完了（2026-12-06） | `workspace/pub_string_cpp` |
-| C | Subscription と spin | 未着手 | - |
+| C | Subscription と spin | 実装済み・実機確認待ち | `workspace/sub_string_cpp` |
 | D | Timer と talker/listener の検証 | 未着手 | - |
 
 ### Issue A: C++17 の土台
@@ -188,3 +188,24 @@ west flash -r openocd
 - QoS は無視（深さの指定は受け取るだけ。Publisher は RELIABLE / KEEP_LAST 7 の固定値）
 - メッセージ型は `std_msgs::msg::String` のみ
 - `rclcpp::init` の前に、IPv4 アドレスの取得を済ませておく（サンプルは `net_helper_wait_ipv4`）
+
+### Issue C: Subscription と spin
+
+```bash
+west build -b nucleo_h743zi mros-z/workspace/sub_string_cpp -p -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+```
+
+orin から publish して確認する。
+
+```bash
+ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
+```
+
+コンソールに `[INFO] [mros_z_node]: I heard: 'hello from orin'` が出る。
+
+- `create_subscription<MessageT>(topic, qos, callback)`: callback は `void(const MessageT &)`、`void(std::shared_ptr<const MessageT>)`、`std::bind`、ラムダのどれでもよい
+- 受信は zenoh のスレッドでキューに積み、コールバックは `rclcpp::spin(node)` / `rclcpp::spin_some(node)` を呼んだスレッドで実行する
+- キューの深さは QoS の depth（例: `10`）。超えたら古いものから捨てる
+- サンプルは ROS 2 の minimal_subscriber と同じ形（`rclcpp::Node` を継承し、メンバ関数を `std::bind`）

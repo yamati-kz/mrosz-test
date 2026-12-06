@@ -5,12 +5,14 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <zephyr/sys/printk.h>
 
 #include "rclcpp/logging.hpp"
 #include "rclcpp/publisher.hpp"
 #include "rclcpp/qos.hpp"
+#include "rclcpp/subscription.hpp"
 
 namespace rclcpp {
 
@@ -45,8 +47,36 @@ public:
 		return Publisher<MessageT>::create(topic);
 	}
 
+	/*
+	 * callback は void(const MessageT &) か void(std::shared_ptr<const MessageT>)。
+	 * 呼ばれるのは spin / spin_some の中（zenoh のスレッドではない）。
+	 * qos.depth() を受信キューの深さに使う。
+	 */
+	template <typename MessageT, typename CallbackT>
+	typename Subscription<MessageT>::SharedPtr
+	create_subscription(const std::string &topic, const QoS &qos, CallbackT &&callback)
+	{
+		auto sub = Subscription<MessageT>::create(
+			topic, qos.depth(),
+			detail::wrap_callback<MessageT>(std::forward<CallbackT>(callback)));
+
+		if (sub) {
+			subscriptions_.push_back(sub);
+		}
+		return sub;
+	}
+
+	/* 溜まっているメッセージのコールバックを全部呼ぶ（spin_some の本体） */
+	void execute_pending()
+	{
+		for (auto &sub : subscriptions_) {
+			sub->execute_pending();
+		}
+	}
+
 private:
 	std::string name_;
+	std::vector<std::shared_ptr<SubscriptionBase>> subscriptions_;
 };
 
 } // namespace rclcpp

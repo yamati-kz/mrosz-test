@@ -2,12 +2,17 @@
 #ifndef RCLCPP_RCLCPP_HPP_
 #define RCLCPP_RCLCPP_HPP_
 
+#include <memory>
+
+#include <zephyr/kernel.h>
+
 #include <mros_z/mros_z.h>
 
 #include "rclcpp/logging.hpp"
 #include "rclcpp/node.hpp"
 #include "rclcpp/publisher.hpp"
 #include "rclcpp/qos.hpp"
+#include "rclcpp/subscription.hpp"
 
 namespace rclcpp {
 
@@ -46,6 +51,21 @@ inline void shutdown()
 	if (detail::ok_flag()) {
 		mros_z_fini();
 		detail::ok_flag() = false;
+	}
+}
+
+/* 溜まっているコールバックを呼んで、すぐ戻る */
+inline void spin_some(const std::shared_ptr<Node> &node)
+{
+	node->execute_pending();
+}
+
+/* shutdown されるまで、受信したメッセージのコールバックを呼び続ける */
+inline void spin(const std::shared_ptr<Node> &node)
+{
+	while (ok()) {
+		k_sem_take(&detail::wake_sem(), K_MSEC(100));
+		node->execute_pending();
 	}
 }
 
