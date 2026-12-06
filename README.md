@@ -153,7 +153,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 |---|---|---|---|
 | A | C++17 の土台 | 完了（2026-12-06） | `workspace/cpp_check` |
 | B | Node と Publisher | 完了（2026-12-06） | `workspace/pub_string_cpp` |
-| C | Subscription と spin | 実装済み・実機確認待ち | `workspace/sub_string_cpp` |
+| C | Subscription と spin | 完了（2026-12-06） | `workspace/sub_string_cpp` |
 | D | Timer と talker/listener の検証 | 未着手 | - |
 
 ### Issue A: C++17 の土台
@@ -204,6 +204,9 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 ```
 
 コンソールに `[INFO] [mros_z_node]: I heard: 'hello from orin'` が出る。
+
+- 確認: orin の `ros2 topic pub /chatter ...`（1 Hz）を、`spin` 内のコールバックで受信できた
+- サイズ: FLASH 217,340 B（10.36%）、RAM 324,476 B（61.89%）
 
 - `create_subscription<MessageT>(topic, qos, callback)`: callback は `void(const MessageT &)`、`void(std::shared_ptr<const MessageT>)`、`std::bind`、ラムダのどれでもよい
 - 受信は zenoh のスレッドでキューに積み、コールバックは `rclcpp::spin(node)` / `rclcpp::spin_some(node)` を呼んだスレッドで実行する
