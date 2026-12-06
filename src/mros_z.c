@@ -19,8 +19,9 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/util.h>
 #if defined(CONFIG_MROS_Z_WAIT_NETWORK)
-#include <zephyr/net/dhcpv4.h>
+/* net_if.h は dhcpv4.h より先に include する（逆だと struct net_if の型が合わない） */
 #include <zephyr/net/net_if.h>
+#include <zephyr/net/dhcpv4.h>
 #include <zephyr/net/net_mgmt.h>
 #endif
 
