@@ -58,9 +58,13 @@ int main(void)
 
 	const auto period = 1000ms;
 
-	printk("cpp_check: %s, count=%d, period=%lld ms\n",
-	       (count == 3) ? "OK" : "NG", count,
-	       static_cast<long long>(period.count()));
+	/* 起動直後の出力を見逃さないよう、結果を 1 秒ごとに出し続ける */
+	for (;;) {
+		printk("cpp_check: %s, count=%d, period=%lld ms\n",
+		       (count == 3) ? "OK" : "NG", count,
+		       static_cast<long long>(period.count()));
+		k_sleep(K_MSEC(period.count()));
+	}
 
-	return (count == 3) ? 0 : -1;
+	return 0;
 }
