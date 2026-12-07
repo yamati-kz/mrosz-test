@@ -47,6 +47,19 @@ config MROS_Z_MAX_SUBSCRIPTIONS
 	default 4
 	range 1 32
 
+config MROS_Z_MAX_SERVICES
+	int "Maximum number of service servers"
+	default 4
+	range 1 32
+
+config MROS_Z_MAX_PENDING_REQUESTS
+	int "Maximum number of service requests held at once"
+	default 4
+	range 1 32
+	help
+	  A request is held from its arrival until the response is sent.
+	  When the limit is reached, further requests are dropped (the client times out).
+
 module = MROS_Z
 module-str = mros-z
 source "subsys/logging/Kconfig.template.log_config"

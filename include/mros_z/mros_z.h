@@ -1,5 +1,5 @@
 /*
- * mros-z public API (#5: String の Topic のみ)
+ * mros-z public API (#5: String の Topic、#msg-types: 任意の型の Topic、#11: Service Server)
  *
  * スレッドセーフではない。mros_z_init と create_* は 1 つのスレッドから順に呼ぶこと。
  */
@@ -61,6 +61,33 @@ int mros_z_publish_raw(mros_z_publisher_t *pub, const uint8_t *cdr, size_t len);
 mros_z_subscription_t *mros_z_create_subscription_raw(const char *topic, const char *type_name,
 						      const char *type_hash, mros_z_raw_cb_t cb,
 						      void *user_data);
+
+/*
+ * Service Server (#11)
+ * ROS 2 の Service を、zenoh の queryable として提供する（rmw_zenoh 互換）。
+ * request / cdr は、Request / Response メッセージの CDR のバイト列（先頭にカプセル化ヘッダを含む）。
+ */
+typedef struct mros_z_service mros_z_service_t;
+typedef struct mros_z_request mros_z_request_t;
+
+/**
+ * Request を受信したときに呼ばれるコールバック（zenoh の受信スレッドから呼ばれる）。
+ * request は、mros_z_service_respond_raw か mros_z_request_release のどちらかで、必ず 1 回返すこと。
+ * コールバックの中で返さずに、別のスレッドで返してもよい。cdr はコールバックの中だけ有効。
+ */
+typedef void (*mros_z_request_cb_t)(mros_z_request_t *request, const uint8_t *cdr, size_t len,
+				    void *user_data);
+
+/** 任意の型の Service Server を作る。失敗時は NULL */
+mros_z_service_t *mros_z_create_service_raw(const char *service, const char *type_name,
+					    const char *type_hash, mros_z_request_cb_t cb,
+					    void *user_data);
+
+/** Response の CDR を返信して、request を解放する。0 なら成功、負なら -errno */
+int mros_z_service_respond_raw(mros_z_request_t *request, const uint8_t *cdr, size_t len);
+
+/** 返信せずに request を解放する（クライアント側はタイムアウトになる） */
+void mros_z_request_release(mros_z_request_t *request);
 
 #ifdef __cplusplus
 }

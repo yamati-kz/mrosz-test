@@ -20,6 +20,14 @@ struct Info {
 		      "（tools/mros_z_gen.py で生成してください）");
 };
 
+/* Service 版。type_name: "example_interfaces::srv::dds_::AddTwoInts_"、type_hash: Service の "RIHS01_..." */
+template <typename ServiceT>
+struct ServiceInfo {
+	static_assert(always_false<ServiceT>::value,
+		      "mros-z: このサービス型にはまだ対応していません"
+		      "（tools/mros_z_gen.py で .srv から生成してください）");
+};
+
 } // namespace mros_z
 
 #endif /* MROS_Z_MESSAGE_INFO_HPP_ */

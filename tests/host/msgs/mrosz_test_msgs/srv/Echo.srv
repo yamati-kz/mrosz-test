@@ -1,0 +1,6 @@
+mrosz_test_msgs/Primitives p
+string text
+---
+string text
+uint32 count
+uint8 OK=1

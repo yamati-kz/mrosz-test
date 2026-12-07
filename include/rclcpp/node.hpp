@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -16,6 +17,7 @@
 #include "rclcpp/logging.hpp"
 #include "rclcpp/publisher.hpp"
 #include "rclcpp/qos.hpp"
+#include "rclcpp/service.hpp"
 #include "rclcpp/subscription.hpp"
 #include "rclcpp/timer.hpp"
 
@@ -37,6 +39,12 @@ public:
 			       name_.c_str(), CONFIG_MROS_Z_NODE_NAME);
 			name_ = CONFIG_MROS_Z_NODE_NAME;
 		}
+	}
+
+	/* rclcpp::Node::make_shared("name") と書けるようにする（ROS 2 のチュートリアルと同じ） */
+	static SharedPtr make_shared(const std::string &node_name)
+	{
+		return std::make_shared<Node>(node_name);
 	}
 
 	const char *get_name() const { return name_.c_str(); }
@@ -72,6 +80,31 @@ public:
 	}
 
 	/*
+	 * callback は void(const std::shared_ptr<Request>, std::shared_ptr<Response>) の形
+	 * （ROS 2 のチュートリアルと同じ）。呼ばれるのは spin / spin_some の中。
+	 * response に値を入れて戻ると、そのまま返信される。QoS は rmw_zenoh の既定値で固定。
+	 */
+	template <typename ServiceT, typename CallbackT>
+	typename Service<ServiceT>::SharedPtr create_service(const std::string &service_name,
+							     CallbackT &&callback)
+	{
+		using Req = typename Service<ServiceT>::Request;
+		using Res = typename Service<ServiceT>::Response;
+
+		static_assert(std::is_invocable_v<CallbackT &, const std::shared_ptr<Req>,
+						  std::shared_ptr<Res>>,
+			      "mros-z: コールバックは void(const std::shared_ptr<Request>, "
+			      "std::shared_ptr<Response>) の形にしてください");
+
+		auto svc = Service<ServiceT>::create(service_name, std::forward<CallbackT>(callback));
+
+		if (svc) {
+			services_.push_back(svc);
+		}
+		return svc;
+	}
+
+	/*
 	 * 周期 period で callback（引数なし）を呼ぶタイマを作る。呼ばれるのは spin / spin_some の中。
 	 * 例: create_wall_timer(500ms, std::bind(&MinimalPublisher::timer_callback, this))
 	 */
@@ -94,6 +127,9 @@ public:
 	{
 		for (auto &sub : subscriptions_) {
 			sub->execute_pending();
+		}
+		for (auto &svc : services_) {
+			svc->execute_pending();
 		}
 
 		int64_t now = k_uptime_get();
@@ -122,6 +158,7 @@ public:
 private:
 	std::string name_;
 	std::vector<std::shared_ptr<SubscriptionBase>> subscriptions_;
+	std::vector<std::shared_ptr<ServiceBase>> services_;
 	std::vector<TimerBase::SharedPtr> timers_;
 };
 

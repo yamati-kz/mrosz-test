@@ -93,15 +93,16 @@ class Const:
 class Msg:
     """.msg の解釈は、使うときまで行わない（ROS 2 の share を指定しても、無関係な型で止まらない）"""
 
-    def __init__(self, pkg, name, text):
+    def __init__(self, pkg, name, text, kind="msg"):
         self.pkg, self.name = pkg, name
         self.text = text
+        self.kind = kind  # "msg"、または .srv の Request / Response（"srv"）
         self._fields = None
         self._consts = None
 
     @property
     def full(self):
-        return f"{self.pkg}/msg/{self.name}"
+        return f"{self.pkg}/{self.kind}/{self.name}"
 
     @property
     def fields(self):
@@ -157,14 +158,49 @@ def load_msgs(extra_dirs):
     return msgs, local
 
 
+class Srv:
+    """.srv（Request と Response を '---' で区切ったもの）。型ハッシュは ROS 2 の Service の記述から計算する"""
+
+    def __init__(self, pkg, name, text):
+        self.pkg, self.name = pkg, name
+        parts = re.split(r"^---[ \t]*$", text, flags=re.M)
+        if len(parts) != 2:
+            sys.exit(f"{pkg}/srv/{name}.srv: '---' の行は、ちょうど 1 つ必要です")
+        self.request = Msg(pkg, f"{name}_Request", parts[0], "srv")
+        self.response = Msg(pkg, f"{name}_Response", parts[1], "srv")
+
+    @property
+    def full(self):
+        return f"{self.pkg}/srv/{self.name}"
+
+
+def load_srvs(extra_dirs):
+    """(全 Service の辞書, srvs/ にある Service の集合)。<DIR>/<pkg>/srv/<Name>.srv を探す"""
+    default = os.path.join(ROOT, "srvs")
+    roots = [os.path.abspath(d) for d in extra_dirs] + [default]
+    srvs, local = {}, set()
+    for root in roots:
+        for path in sorted(glob.glob(os.path.join(root, "*", "srv", "*.srv"))):
+            pkg = os.path.basename(os.path.dirname(os.path.dirname(path)))
+            name = os.path.basename(path)[:-4]
+            key = f"{pkg}/srv/{name}"
+            if root == default:
+                local.add(key)
+            if key in srvs:
+                continue
+            with open(path, encoding="utf-8") as fp:
+                srvs[key] = Srv(pkg, name, fp.read())
+    return srvs, local
+
+
 def normalize(t):
     """'sensor_msgs/Imu' / 'sensor_msgs/msg/Imu' -> 'sensor_msgs/msg/Imu'"""
     p = t.strip("/").split("/")
     if len(p) == 2:
         return f"{p[0]}/msg/{p[1]}"
-    if len(p) == 3 and p[1] == "msg":
+    if len(p) == 3 and p[1] in ("msg", "srv"):
         return "/".join(p)
-    sys.exit(f"型の指定が正しくありません: '{t}'（例: sensor_msgs/msg/Imu）")
+    sys.exit(f"型の指定が正しくありません: '{t}'（例: sensor_msgs/msg/Imu、example_interfaces/srv/AddTwoInts）")
 
 
 def resolve(msgs, owner, base):
@@ -275,35 +311,37 @@ def cpp_const(m, c):
     return f"\tstatic constexpr {PRIMITIVES[c.ctype][1]} {c.name} = {v};"
 
 
-def generate(msgs, m):
-    pkg, name = m.pkg, m.name
-    guard = f"{pkg}_MSG_{snake(name)}_HPP_".upper()
-    uses_array = any(f.array and f.array[0] == "fixed" for f in m.fields)
+def include_lines(msgs, ms):
+    """標準ヘッダと、入れ子の型のヘッダ（ms は 1 つのヘッダに入れる型のリスト）"""
+    uses_array = any(f.array and f.array[0] == "fixed" for m in ms for f in m.fields)
     includes = ['#include <cstdint>', '#include <string>', '#include <vector>']
     if uses_array:
         includes.append('#include <array>')
     includes += ['', '#include "mros_z/cdr.hpp"', '#include "mros_z/message_info.hpp"']
     seen = {}
+    for m in ms:
+        for f in m.fields:
+            nested = resolve(msgs, m, f.base)
+            if nested and nested not in seen:
+                seen[nested] = True
+                p, _, n = nested.split("/")
+                includes.append(f'#include "{p}/msg/{snake(n)}.hpp"')
+    return includes
+
+
+def struct_lines(msgs, m, name, indent=""):
+    out = [f"{indent}struct {name} {{"]
     for f in m.fields:
-        nested = resolve(msgs, m, f.base)
-        if nested and nested not in seen:
-            seen[nested] = True
-            p, _, n = nested.split("/")
-            includes.append(f'#include "{p}/msg/{snake(n)}.hpp"')
-    full_cpp = f"{pkg}::msg::{name}"
-    out = [f"// 自動生成: tools/mros_z_gen.py（msgs/{pkg}/msg/{name}.msg）。手で編集しない",
-           f"#ifndef {guard}", f"#define {guard}", ""] + includes + ["", f"namespace {pkg} {{", "namespace msg {", ""]
-    out.append(f"struct {name} {{")
-    for f in m.fields:
-        out.append(f"\t{cpp_type(msgs, m, f)} {f.name}{cpp_default(f)};")
+        out.append(f"{indent}\t{cpp_type(msgs, m, f)} {f.name}{cpp_default(f)};")
     for c in m.consts:
-        out.append(cpp_const(m, c))
-    out += ["};", "", "} // namespace msg", f"}} // namespace {pkg}", "", "namespace mros_z {", "",
-            "template <>", f"struct Info<{full_cpp}> {{",
-            f'\tstatic constexpr const char *type_name = "{pkg}::msg::dds_::{name}_";',
-            f'\tstatic constexpr const char *type_hash = "{type_hash(msgs, m)}";', "};", "",
-            "namespace cdr {", "", "template <>", f"struct Codec<{full_cpp}, void> {{",
-            f"\tstatic void write(Writer &w, const {full_cpp} &m)", "\t{"]
+        out.append(indent + cpp_const(m, c))
+    out.append(f"{indent}}};")
+    return out
+
+
+def codec_lines(msgs, m, full_cpp):
+    out = ["template <>", f"struct Codec<{full_cpp}, void> {{",
+           f"\tstatic void write(Writer &w, const {full_cpp} &m)", "\t{"]
     if not m.fields:
         out.append("\t\t(void)w;\n\t\t(void)m;")
     for f in m.fields:
@@ -321,8 +359,86 @@ def generate(msgs, m):
             out.append(f"\t\tfor (auto &e : m.{f.name}) {{\n\t\t\tif (!Codec<std::decay_t<decltype(e)>>::read(r, e)) {{\n\t\t\t\treturn false;\n\t\t\t}}\n\t\t}}")
         else:
             out.append(f"\t\tif (!Codec<{t}>::read(r, m.{f.name})) {{\n\t\t\treturn false;\n\t\t}}")
-    out += ["\t\treturn true;", "\t}", "};", "", "} // namespace cdr", "} // namespace mros_z", "",
-            f"#endif /* {guard} */", ""]
+    out += ["\t\treturn true;", "\t}", "};"]
+    return out
+
+
+def generate(msgs, m):
+    pkg, name = m.pkg, m.name
+    guard = f"{pkg}_MSG_{snake(name)}_HPP_".upper()
+    full_cpp = f"{pkg}::msg::{name}"
+    out = [f"// 自動生成: tools/mros_z_gen.py（msgs/{pkg}/msg/{name}.msg）。手で編集しない",
+           f"#ifndef {guard}", f"#define {guard}", ""] + include_lines(msgs, [m]) + [
+           "", f"namespace {pkg} {{", "namespace msg {", ""]
+    out += struct_lines(msgs, m, name)
+    out += ["", "} // namespace msg", f"}} // namespace {pkg}", "", "namespace mros_z {", "",
+            "template <>", f"struct Info<{full_cpp}> {{",
+            f'\tstatic constexpr const char *type_name = "{pkg}::msg::dds_::{name}_";',
+            f'\tstatic constexpr const char *type_hash = "{type_hash(msgs, m)}";', "};", "",
+            "namespace cdr {", ""]
+    out += codec_lines(msgs, m, full_cpp)
+    out += ["", "} // namespace cdr", "} // namespace mros_z", "", f"#endif /* {guard} */", ""]
+    return "\n".join(out)
+
+
+# service_msgs/msg/ServiceEventInfo と builtin_interfaces/msg/Time の型記述（Service の型ハッシュに含まれる）
+def _field(name, tid, cap=0, nested=""):
+    return {"name": name, "type": {"type_id": tid, "capacity": cap, "string_capacity": 0,
+                                   "nested_type_name": nested}}
+
+
+EVENT_INFO_NAME = "service_msgs/msg/ServiceEventInfo"
+TIME_DESC = {"type_name": "builtin_interfaces/msg/Time",
+             "fields": [_field("sec", PRIMITIVES["int32"][0]), _field("nanosec", PRIMITIVES["uint32"][0])]}
+EVENT_INFO_DESC = {"type_name": EVENT_INFO_NAME, "fields": [
+    _field("event_type", PRIMITIVES["uint8"][0]),
+    _field("stamp", NESTED, 0, "builtin_interfaces/msg/Time"),
+    _field("client_gid", PRIMITIVES["uint8"][0] + ARRAY, 16),
+    _field("sequence_number", PRIMITIVES["int64"][0])]}
+
+
+def service_hash(msgs, srv):
+    """Service の型ハッシュ。Request / Response / Event（rosidl が足す）を持つ型の記述から計算する"""
+    event_name = f"{srv.full}_Event"
+    event = {"type_name": event_name, "fields": [
+        _field("info", NESTED, 0, EVENT_INFO_NAME),
+        _field("request", NESTED + BOUNDED_SEQ, 1, srv.request.full),
+        _field("response", NESTED + BOUNDED_SEQ, 1, srv.response.full)]}
+    top = {"type_name": srv.full, "fields": [
+        _field("request_message", NESTED, 0, srv.request.full),
+        _field("response_message", NESTED, 0, srv.response.full),
+        _field("event_message", NESTED, 0, event_name)]}
+    descs = {d["type_name"]: d for d in (
+        TIME_DESC, EVENT_INFO_DESC, event,
+        type_description(msgs, srv.request), type_description(msgs, srv.response))}
+    seen = {}
+    references(msgs, srv.request, seen)
+    references(msgs, srv.response, seen)
+    for k, v in seen.items():
+        descs.setdefault(k, type_description(msgs, v))
+    obj = {"type_description": top,
+           "referenced_type_descriptions": [descs[k] for k in sorted(descs)]}
+    return "RIHS01_" + hashlib.sha256(json.dumps(obj).encode()).hexdigest()
+
+
+def generate_srv(msgs, srv):
+    pkg, name = srv.pkg, srv.name
+    guard = f"{pkg}_SRV_{snake(name)}_HPP_".upper()
+    full_cpp = f"{pkg}::srv::{name}"
+    out = [f"// 自動生成: tools/mros_z_gen.py（srvs/{pkg}/srv/{name}.srv）。手で編集しない",
+           f"#ifndef {guard}", f"#define {guard}", ""] + include_lines(msgs, [srv.request, srv.response]) + [
+           "", f"namespace {pkg} {{", "namespace srv {", "", f"struct {name} {{"]
+    out += struct_lines(msgs, srv.request, "Request", "\t")
+    out += struct_lines(msgs, srv.response, "Response", "\t")
+    out += ["};", "", "} // namespace srv", f"}} // namespace {pkg}", "", "namespace mros_z {", "",
+            "template <>", f"struct ServiceInfo<{full_cpp}> {{",
+            f'\tstatic constexpr const char *type_name = "{pkg}::srv::dds_::{name}_";',
+            f'\tstatic constexpr const char *type_hash = "{service_hash(msgs, srv)}";', "};", "",
+            "namespace cdr {", ""]
+    out += codec_lines(msgs, srv.request, f"{full_cpp}::Request")
+    out += [""]
+    out += codec_lines(msgs, srv.response, f"{full_cpp}::Response")
+    out += ["", "} // namespace cdr", "} // namespace mros_z", "", f"#endif /* {guard} */", ""]
     return "\n".join(out)
 
 
@@ -331,6 +447,21 @@ def verify_ros(msgs, targets, share):
     for full, m in sorted(targets.items()):
         mine = type_hash(msgs, m)
         path = os.path.join(share, m.pkg, "msg", f"{m.name}.json")
+        if not os.path.exists(path):
+            print(f"SKIP  {full}: {path} がありません")
+            continue
+        found = re.findall(r"RIHS01_[0-9a-f]{64}", open(path, encoding="utf-8").read())
+        ok = mine in found
+        bad += 0 if ok else 1
+        print(f"{'OK  ' if ok else 'NG  '}  {full}: {mine}" + ("" if ok else f"  (ROS 2: {found})"))
+    return bad
+
+
+def verify_ros_srv(msgs, targets, share):
+    bad = 0
+    for full, srv in sorted(targets.items()):
+        mine = service_hash(msgs, srv)
+        path = os.path.join(share, srv.pkg, "srv", f"{srv.name}.json")
         if not os.path.exists(path):
             print(f"SKIP  {full}: {path} がありません")
             continue
@@ -355,16 +486,36 @@ def main():
     if args.msgs_dir and not args.only:
         ap.error("--msgs-dir を使うときは、--only で生成する型を指定してください")
     msgs, local = load_msgs(args.msgs_dir)
+    srvs, srv_local = load_srvs(args.msgs_dir)
+    only = [normalize(t) for t in args.only]
     if args.only:
-        targets = closure(msgs, [normalize(t) for t in args.only])
+        targets = closure(msgs, [t for t in only if "/msg/" in t])
+        srv_targets = {}
+        for t in only:
+            if "/srv/" in t:
+                if t not in srvs:
+                    sys.exit(f"型 '{t}' の .srv が見つかりません（--msgs-dir で探す場所を足せます）")
+                srv_targets[t] = srvs[t]
+        # Service が参照する型も生成する
+        for srv in srv_targets.values():
+            for part in (srv.request, srv.response):
+                for k, v in closure(msgs, [resolve(msgs, part, f.base) for f in part.fields
+                                           if resolve(msgs, part, f.base)]).items():
+                    targets.setdefault(k, v)
     else:
         targets = {k: msgs[k] for k in sorted(local)}
+        srv_targets = {k: srvs[k] for k in sorted(srv_local)}
     if args.verify_ros:
-        sys.exit(1 if verify_ros(msgs, targets, args.verify_ros) else 0)
+        bad = verify_ros(msgs, targets, args.verify_ros) + verify_ros_srv(msgs, srv_targets, args.verify_ros)
+        sys.exit(1 if bad else 0)
     diff = 0
-    for full, m in sorted(targets.items()):
-        path = os.path.join(args.out, m.pkg, "msg", snake(m.name) + ".hpp")
-        text = generate(msgs, m)
+    items = [(m, "msg", m.pkg, m.name, lambda m=m: generate(msgs, m), lambda m=m: type_hash(msgs, m))
+             for _, m in sorted(targets.items())]
+    items += [(v, "srv", v.pkg, v.name, lambda v=v: generate_srv(msgs, v), lambda v=v: service_hash(msgs, v))
+              for _, v in sorted(srv_targets.items())]
+    for _, kind, pkg, name, gen, hsh in items:
+        path = os.path.join(args.out, pkg, kind, snake(name) + ".hpp")
+        text = gen()
         if args.check:
             if not os.path.exists(path) or open(path, encoding="utf-8").read() != text:
                 print(f"差分あり: {path}")
@@ -372,7 +523,7 @@ def main():
             continue
         os.makedirs(os.path.dirname(path), exist_ok=True)
         open(path, "w", encoding="utf-8").write(text)
-        print(f"生成: {os.path.relpath(path)}  {type_hash(msgs, m)}")
+        print(f"生成: {os.path.relpath(path)}  {hsh()}")
     sys.exit(1 if diff else 0)
 
 

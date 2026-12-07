@@ -58,7 +58,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` の全サンプル 14 本を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` の全サンプル 15 本を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -410,6 +410,54 @@ ros2 topic pub -r 1 /uint16 std_msgs/msg/UInt16 "{data: 1234}"    # sub_uint16_c
 ros2 topic echo /float32 std_msgs/msg/Float32                     # pub_float32_cpp
 ros2 topic echo /image sensor_msgs/msg/Image --no-arr             # pub_image_cpp
 ```
+
+### Service Server（#11）
+
+Service **Server** に対応した（Client は未対応）。ROS 2 の Service は、zenoh の queryable として提供する（rmw_zenoh 互換）。
+`ros2 service call` などの ROS 2 側の Client から、マイコンの Service を呼べる。
+
+```cpp
+#include "example_interfaces/srv/add_two_ints.hpp"
+
+void add(const std::shared_ptr<example_interfaces::srv::AddTwoInts::Request> request,
+         std::shared_ptr<example_interfaces::srv::AddTwoInts::Response> response)
+{
+	response->sum = request->a + request->b;
+}
+
+auto node = rclcpp::Node::make_shared("mros_z_node");
+auto service = node->create_service<example_interfaces::srv::AddTwoInts>("add_two_ints", &add);
+rclcpp::spin(node);
+```
+
+- C API: `mros_z_create_service_raw`、`mros_z_service_respond_raw`、`mros_z_request_release`（`mros_z.h`）
+- コールバックは、Topic の Subscription と同じく、`spin` / `spin_some` を呼んだスレッドで実行する。コールバックが戻ると、`response` が返信される
+- 受信した Request は、返信するまで保持する。個数の上限は `CONFIG_MROS_Z_MAX_PENDING_REQUESTS`（既定 4）。超えたときは、古いものから返信せずに捨てる（クライアントはタイムアウトする）。Service の個数の上限は `CONFIG_MROS_Z_MAX_SERVICES`（既定 4）
+- `.srv` からの生成: `srvs/<パッケージ>/srv/<型名>.srv` を置いて `python3 tools/mros_z_gen.py` を実行すると、`include/<パッケージ>/srv/<snake_case>.hpp` ができる。`--only example_interfaces/srv/AddTwoInts --msgs-dir <DIR>` のように、`.msg` と同じ使い方で、任意の場所の `.srv` も生成できる
+- Service の型ハッシュは、Request / Response と、rosidl が足す Event の型記述から計算する。`example_interfaces/srv/AddTwoInts` は、rmw_zenoh のドキュメントにある値（`RIHS01_e118de6b...`）と一致する。ROS 2 が入った PC では、`--verify-ros /opt/ros/jazzy/share` で照合できる
+- 制限: QoS は rmw_zenoh の既定値で固定、`rmw_request_id_t` 付きのコールバックには未対応、Client（`create_client`）は未対応
+
+```bash
+west build -b nucleo_h743zi mros-z/workspace/service_add_two_ints_cpp -p -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+```
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: 2, b: 3}"   # sum=5
+```
+
+実機での確認（2026-12-07、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）:
+
+| 項目 | 結果 |
+|---|---|
+| 起動 | `service: 0/add_two_ints/example_interfaces::srv::dds_::AddTwoInts_/RIHS01_e118de6b...` が出て、`Ready to add two ints.` を表示 |
+| グラフ | orin の `ros2 service list -t` に `/add_two_ints [example_interfaces/srv/AddTwoInts]`、`ros2 node info /mros_z_node` の Service Servers に `/add_two_ints` が表示された |
+| 呼び出し | `ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: 2, b: 3}"` で `sum=5` を受信 |
+| 連続呼び出し | 同じ呼び出しを 10 回続けて、10 回とも `sum=5`（保持スロットが解放され続けることを確認） |
+| 負数と大きい値 | `{a: -7, b: 1000000000000}` で `sum=999999999993` を受信（マイコンも同じ値を返信） |
 
 ### 残りの作業
 

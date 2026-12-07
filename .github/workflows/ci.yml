@@ -43,6 +43,7 @@ jobs:
           - pub_image_cpp
           - pub_imu_cpp
           - sub_imu_cpp
+          - service_add_two_ints_cpp
           - ros2_talker
           - ros2_listener
     steps:

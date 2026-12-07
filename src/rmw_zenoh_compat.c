@@ -111,6 +111,24 @@ int rmw_zenoh_build_sub_liveliness(char* buf, size_t buf_len,
   return (ret < 0 || (size_t)ret >= buf_len) ? -ENOMEM : 0;
 }
 
+int rmw_zenoh_build_service_liveliness(char* buf, size_t buf_len,
+                                       const char* session_zid, int node_id,
+                                       int service_id, const char* node_name,
+                                       const char* service,
+                                       const char* type_name,
+                                       const char* type_hash) {
+  char service_key[128];
+  if (build_liveliness_topic(service_key, sizeof(service_key), service) < 0) {
+    return -ENOMEM;
+  }
+
+  int ret =
+      snprintk(buf, buf_len, "@ros2_lv/%d/%s/%d/%d/SS/%%/%%/%s/%s/%s/%s/%s",
+               RMW_ZENOH_DOMAIN_ID, session_zid, node_id, service_id, node_name,
+               service_key, type_name, type_hash, RMW_ZENOH_SERVICE_QOS_KEY);
+  return (ret < 0 || (size_t)ret >= buf_len) ? -ENOMEM : 0;
+}
+
 int rmw_zenoh_declare_liveliness_token(const z_loaned_session_t* session,
                                        const char* keyexpr,
                                        z_owned_liveliness_token_t* token) {
@@ -188,6 +206,31 @@ int rmw_zenoh_build_attachment(z_owned_bytes_t* attachment, int64_t seq,
 
   ze_serializer_finish(z_move(serializer), attachment);
   return 0;
+}
+
+int rmw_zenoh_parse_attachment(const z_loaned_bytes_t* attachment, int64_t* seq,
+                               uint8_t gid[16]) {
+  if (attachment == NULL) {
+    return -EINVAL;
+  }
+
+  ze_deserializer_t deserializer = ze_deserializer_from_bytes(attachment);
+  int64_t timestamp_ns;
+  z_owned_slice_t slice;
+  if (ze_deserializer_deserialize_int64(&deserializer, seq) < 0 ||
+      ze_deserializer_deserialize_int64(&deserializer, &timestamp_ns) < 0 ||
+      ze_deserializer_deserialize_slice(&deserializer, &slice) < 0) {
+    return -EINVAL;
+  }
+
+  int ret = 0;
+  if (z_slice_len(z_loan(slice)) != 16) {
+    ret = -EINVAL;
+  } else {
+    memcpy(gid, z_slice_data(z_loan(slice)), 16);
+  }
+  z_drop(z_move(slice));
+  return ret;
 }
 
 void rmw_zenoh_fill_gid(uint8_t gid[16], const z_loaned_session_t* session,
