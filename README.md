@@ -306,13 +306,21 @@ tests/host/run.sh                                            # PC 上のテス�
 | PC 上のホストテスト（CDR のバイト列、境界、不正な入力） | 合格 |
 | `String`（`ros2_talker`、既存サンプルの回帰） | 動作、orin で受信 |
 | `Twist` 送信（`pub_twist_cpp`） | 動作、orin の `ros2 topic echo /cmd_vel geometry_msgs/msg/Twist` で、マイコンのログと同じ値を受信 |
-| `Pose` 受信（`sub_pose_cpp`） | 未確認 |
+| `Pose` 受信（`sub_pose_cpp`） | 動作、orin の `ros2 topic pub /pose` の値（position 1,2,3、orientation 0,0,0,1）を、マイコンが同じ値で受信 |
 | `UInt16` 受信（`sub_uint16_cpp`） | 未確認 |
 | `Float32` 送信（`pub_float32_cpp`） | 未確認 |
 | `Image` 送信（`pub_image_cpp`） | 未確認 |
 
 - `Twist` で、`double` の 8 バイト境界と、入れ子の構造体（`linear` / `angular`）の CDR 変換が、ROS 2 側と合うことを確認した
+- `Pose` で、入れ子の構造体の受信（CDR の読み取り）も、ROS 2 側の送信と合うことを確認した
 - orin の表示 `0.30000000000000004` は、サンプルが `0.1 * 3` を倍精度で計算した結果で、誤差ではない
+- ビルド時に、ルータの locator を指定する（既定値は `192.168.11.2`）。書き込みは、openocd を指定する
+
+```bash
+west build -p always -b nucleo_h743zi mros-z/workspace/sub_pose_cpp -- -DCONFIG_MROS_Z_LOCATOR=\"tcp/192.168.0.11:7447\"
+west flash --runner openocd
+```
+
 - 確認の手順（orin 側）
 
 ```bash
@@ -327,6 +335,6 @@ ros2 topic echo /image sensor_msgs/msg/Image --no-arr             # pub_image_cp
 
 ### 残りの作業
 
-- 上の「未確認」の 4 サンプルを、実機で確認する
+- 上の「未確認」の 3 サンプルを、実機で確認する
 - 確認後に、`feature/msg-types` を `main` に反映する
 - 周期が約 1% 速い件は、#20 で扱う
