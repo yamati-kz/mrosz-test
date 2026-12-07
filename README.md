@@ -307,7 +307,7 @@ tests/host/run.sh                                            # PC 上のテス�
 | `String`（`ros2_talker`、既存サンプルの回帰） | 動作、orin で受信 |
 | `Twist` 送信（`pub_twist_cpp`） | 動作、orin の `ros2 topic echo /cmd_vel geometry_msgs/msg/Twist` で、マイコンのログと同じ値を受信 |
 | `Pose` 受信（`sub_pose_cpp`） | 動作、orin の `ros2 topic pub /pose` の値（position 1,2,3、orientation 0,0,0,1）を、マイコンが同じ値で受信 |
-| `UInt16` 受信（`sub_uint16_cpp`） | 未確認 |
+| `UInt16` 受信（`sub_uint16_cpp`） | 動作、orin の `ros2 topic pub /uint16` の 1234 と 65535 を、マイコンが同じ値で受信（符号なしの 2 バイトを確認） |
 | `Float32` 送信（`pub_float32_cpp`） | 未確認 |
 | `Image` 送信（`pub_image_cpp`） | 未確認 |
 
@@ -335,6 +335,6 @@ ros2 topic echo /image sensor_msgs/msg/Image --no-arr             # pub_image_cp
 
 ### 残りの作業
 
-- 上の「未確認」の 3 サンプルを、実機で確認する
+- 上の「未確認」の 2 サンプルを、実機で確認する
 - 確認後に、`feature/msg-types` を `main` に反映する
 - 周期が約 1% 速い件は、#20 で扱う
