@@ -2,13 +2,18 @@
 # PC 上のテスト（Zephyr は不要）。g++ と python3 が必要。
 set -e
 cd "$(dirname "$0")/../.."
-FLAGS="-std=c++17 -fno-exceptions -fno-rtti -Wall -Wextra"
+FLAGS="-std=c++17 -fno-exceptions -fno-rtti -Wall -Wextra -DCONFIG_MROS_Z_MAX_PENDING_REQUESTS=4"
 
 # 1. rclcpp 互換 API と、同梱のメッセージ型
 g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
     -Itests/host/stub -Iinclude tests/host/test_msgs.cpp -o /tmp/test_msgs
 /tmp/test_msgs
 python3 tools/mros_z_gen.py --check && echo "GEN_UP_TO_DATE"
+
+# 1b. Service Server（#11）: 型ハッシュ、CDR、受信 -> spin -> 返信
+g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
+    -Itests/host/stub -Iinclude tests/host/test_service.cpp -o /tmp/test_service
+/tmp/test_service
 
 # 2. 任意の .msg からの生成（#10）: テスト用の .msg（tests/host/msgs/）を別の場所へ生成して試す
 GEN=/tmp/mros_z_gen_test
@@ -17,6 +22,12 @@ python3 tools/mros_z_gen.py --msgs-dir tests/host/msgs \
     --only mrosz_test_msgs/msg/Primitives mrosz_test_msgs/msg/Arrays --out "$GEN" > /dev/null
 g++ $FLAGS -I"$GEN" -Iinclude tests/host/test_any_msgs.cpp -o /tmp/test_any_msgs
 /tmp/test_any_msgs
+
+# 2b. 任意の .srv からの生成（#11）: 入れ子の型を持つ Service
+python3 tools/mros_z_gen.py --msgs-dir tests/host/msgs \
+    --only mrosz_test_msgs/srv/Echo --out "$GEN" > /dev/null
+g++ $FLAGS -I"$GEN" -Iinclude tests/host/test_any_srv.cpp -o /tmp/test_any_srv
+/tmp/test_any_srv
 
 # 3. 対応していない記法は、黙って通さず、エラーで止める
 BAD=$(mktemp -d)
@@ -29,3 +40,15 @@ if python3 tools/mros_z_gen.py --msgs-dir "$BAD" --only bad/msg/W --out "$BAD/ou
 fi
 rm -rf "$BAD"
 echo "UNSUPPORTED_REJECTED"
+
+# 4. '---' のない .srv は、エラーで止める（#11）
+BAD=$(mktemp -d)
+mkdir -p "$BAD/bad/srv"
+echo "int32 a" > "$BAD/bad/srv/NoSep.srv"
+if python3 tools/mros_z_gen.py --msgs-dir "$BAD" --only bad/srv/NoSep --out "$BAD/out" > /dev/null 2>&1; then
+    echo "'---' のない .srv がエラーになりませんでした"
+    rm -rf "$BAD"
+    exit 1
+fi
+rm -rf "$BAD"
+echo "BAD_SRV_REJECTED"
