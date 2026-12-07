@@ -6,4 +6,8 @@ if(CONFIG_MROS_Z)
     src/rmw_zenoh_compat.c
   )
   zephyr_include_directories(include)
+
+  # ARM の std::map / initializer_list で出る「GCC 7.1 で引数渡しが変わった」という ABI の注意を消す
+  # （全体を同じコンパイラでビルドするので無害）。アプリ側の C++ にも効かせるため zephyr_compile_options を使う
+  zephyr_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wno-psabi>)
 endif()
