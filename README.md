@@ -457,7 +457,7 @@ ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: 2, b: 3}"
 | グラフ | orin の `ros2 service list -t` に `/add_two_ints [example_interfaces/srv/AddTwoInts]`、`ros2 node info /mros_z_node` の Service Servers に `/add_two_ints` が表示された |
 | 呼び出し | `ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: 2, b: 3}"` で `sum=5` を受信 |
 | 連続呼び出し | 同じ呼び出しを 10 回続けて、10 回とも `sum=5`（保持スロットが解放され続けることを確認） |
-| 負数と大きい値 | `{a: -7, b: 1000000000000}` を、マイコンが正しく受信し、`999999999993` を返信（マイコンのログで確認） |
+| 負数と大きい値 | `{a: -7, b: 1000000000000}` で `sum=999999999993` を受信（マイコンも同じ値を返信） |
 
 ### 残りの作業
 
