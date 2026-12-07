@@ -125,6 +125,23 @@ struct Codec<T, typename std::enable_if<std::is_arithmetic<T>::value>::type> {
 	static bool read(Reader &r, T &v) { return r.read_scalar(v); }
 };
 
+/* bool は 1 バイト。0 / 1 以外の値は true とみなす（bool に任意のバイトを直接入れない） */
+template <>
+struct Codec<bool, void> {
+	static void write(Writer &w, const bool &v) { w.write_scalar(static_cast<uint8_t>(v ? 1 : 0)); }
+
+	static bool read(Reader &r, bool &v)
+	{
+		uint8_t b = 0;
+
+		if (!r.read_scalar(b)) {
+			return false;
+		}
+		v = (b != 0);
+		return true;
+	}
+};
+
 template <>
 struct Codec<std::string, void> {
 	static void write(Writer &w, const std::string &s)
@@ -181,6 +198,18 @@ struct Codec<std::vector<T>, void> {
 		if constexpr (std::is_same<T, uint8_t>::value) {
 			v.resize(n);
 			return n == 0 || r.read_bytes(v.data(), n);
+		} else if constexpr (std::is_same<T, bool>::value) {
+			/* std::vector<bool> の要素は参照で取れないので、1 つずつ読んで入れる */
+			v.resize(n);
+			for (uint32_t i = 0; i < n; i++) {
+				bool b = false;
+
+				if (!Codec<bool>::read(r, b)) {
+					return false;
+				}
+				v[i] = b;
+			}
+			return true;
 		} else {
 			v.resize(n);
 			for (auto &e : v) {

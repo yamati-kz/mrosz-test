@@ -296,7 +296,58 @@ tests/host/run.sh                                            # PC 上のテス�
 - 型ハッシュ（`RIHS01_...`）は、ROS 2 の型記述（REP-2011）から計算する。`--verify-ros` で、全 15 型が ROS 2 Jazzy の値と一致することを確認済み
 - ヘッダの名前は rosidl と同じ変換（`UInt16` → `u_int16.hpp`）
 - 同じ仕組みで、`String` も CDR の汎用の経路を通る（C 層の `mros_z_*_raw` API）
-- 制限: 定数（`uint8 FOO=1`）は無視する。固定長配列（`T[N]`）は生成するが未検証。`Image` は、大きい画像だと zenoh-pico のバッチサイズと RAM の調整が必要
+- 制限: `Image` は、大きい画像だと zenoh-pico のバッチサイズと RAM の調整が必要。そのほかの `.msg` の対応範囲は、次の「あらゆる型への対応（#10）」を参照
+
+### あらゆる型への対応（#10）
+
+方針: **CDR は自作（`include/mros_z/cdr.hpp`）を続け、`.msg` からの生成ツールを広げる**。micro-CDR（eProsima）には切り替えない。
+
+自作を続ける理由:
+
+- micro-CDR は、C のライブラリで、呼び出し側が用意したバッファに書き込む API（`ucdrBuffer`）を持つ。メッセージ型ごとの変換コードは、利用者が書く形になる。このリポジトリは、`.msg` から変換コード（`Codec<T>`）まで生成するので、型の入れ子や配列を扱う部分は、どちらの CDR でも自前で生成する必要がある
+- 自作の CDR は、約 200 行。ROS 2 側との一致（型ハッシュ 15 型、`Twist` / `Pose` / `Image` の CDR のバイト列）は、すでに確認している。置き換えると、実機の確認をやり直すことになる
+- rmw_zenoh が使う形式（PLAIN_CDR のリトルエンディアン、先頭 4 バイトのヘッダ）だけを扱えばよく、ビッグエンディアンなどは不要
+- 依存が増えない（`west.yml` に追加するモジュールがない）
+
+自作の弱み（今は許容している）:
+
+- 書き込みに `std::vector` を使うので、送信のたびにヒープを使う。ヒープを使わない書き込み（固定バッファ）が必要になったら、`Writer` だけを差し替える。生成された `Codec<T>` は `Writer` / `Reader` のメソッドだけを呼ぶので、`.msg` から生成した部分は変わらない。そのときに micro-CDR を `Writer` / `Reader` の中身にする、という選び方もできる
+- 保守は自分たちで行う。CDR の仕様の差（XCDR2 など）が必要になったら、再検討する
+
+対応した `.msg` の記法:
+
+| 記法 | 扱い |
+|---|---|
+| `int8`〜`uint64`、`float32`、`float64`、`bool`、`byte`、`char`、`string` | 対応（`char` は `uint8_t`、rosidl と同じ） |
+| `string<=N` | 対応。型ハッシュには上限を含める。受信時に長さは検査しない |
+| `T[N]`（固定長）、`T[<=N]`（上限つき）、`T[]`（可変長） | 対応。`T` は、プリミティブでも入れ子の型でもよい。`bool[]` も対応 |
+| 入れ子の型（`pkg/Name`、同じパッケージの `Name`、`Header`） | 対応 |
+| 定数（`uint8 FOO=1`、`string BAR="x"`） | `static constexpr` のメンバとして生成する。型ハッシュには含めない（ROS 2 と同じ） |
+| プリミティブの既定値（`float64 x 1.5`） | 対応。`string` と配列の既定値は無視する |
+| `wstring`、`wchar` | **未対応**。生成時にエラーで止まる（黙って通さない） |
+
+`/opt/ros/jazzy/share` などの ROS 2 の `.msg`、または自作の `.msg` から、使う型だけを生成できる。
+
+```bash
+# ROS 2 の型を、参照先も含めて include/ へ生成する
+python3 tools/mros_z_gen.py --msgs-dir /opt/ros/jazzy/share --only sensor_msgs/msg/Imu
+
+# 自作の .msg（<DIR>/<パッケージ>/msg/<型名>.msg）を、別の場所へ生成する
+python3 tools/mros_z_gen.py --msgs-dir my_msgs --only my_pkg/msg/Foo --out build/gen
+
+# 生成した型の型ハッシュを、ROS 2 の値と照合する（ROS 2 の PC で）
+python3 tools/mros_z_gen.py --msgs-dir /opt/ros/jazzy/share --only sensor_msgs/msg/Imu \
+  --verify-ros /opt/ros/jazzy/share
+```
+
+- `--msgs-dir` は何度でも指定でき、先に書いたものが優先される。`--msgs-dir` を使うときは、`--only` で型を指定する（ROS 2 全体を生成しないため）
+- 生成した `include/<パッケージ>/msg/*.hpp` は、リポジトリに入れて使う（`tools/mros_z_gen.py --check` の対象は、`msgs/` の型だけ）
+- PC 上のテスト（`tests/host/run.sh`）に、全プリミティブ型、配列、定数、入れ子の配列、切れたデータの拒否を追加した。テスト用の `.msg` は `tests/host/msgs/`
+
+未確認（実機・ROS 2 での確認が必要）:
+
+- `string<=N`、`T[<=N]`、固定長配列を含む型の**型ハッシュ**が、ROS 2 の値と一致するか（`--verify-ros` で確認できる）
+- 上記の型を、実機から送受信したときの `ros2 topic echo` / `ros2 topic pub` の結果。CDR のバイト列は、PC 上のテストで、手計算の期待値と一致している
 
 ### 動作確認の結果（Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）
 
