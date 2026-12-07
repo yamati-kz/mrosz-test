@@ -58,7 +58,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` の全サンプル 15 本を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` の全サンプル 16 本を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -458,6 +458,42 @@ ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: 2, b: 3}"
 | 呼び出し | `ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: 2, b: 3}"` で `sum=5` を受信 |
 | 連続呼び出し | 同じ呼び出しを 10 回続けて、10 回とも `sum=5`（保持スロットが解放され続けることを確認） |
 | 負数と大きい値 | `{a: -7, b: 1000000000000}` で `sum=999999999993` を受信（マイコンも同じ値を返信） |
+
+### Executor（#16）
+
+`SingleThreadedExecutor` 相当の API に対応した。ROS 2 の書き方と同じ。
+
+```cpp
+rclcpp::executors::SingleThreadedExecutor executor;
+executor.add_node(node);
+executor.spin();
+```
+
+| API | 動作 |
+|---|---|
+| `add_node(node)` / `remove_node(node)` | ノードを登録する、外す（同じノードを 2 回登録しても 1 回だけ）。複数のノードを登録できる |
+| `spin()` | `rclcpp::shutdown()` か `cancel()` までの間、Subscription、Service、タイマのコールバックを実行し続ける |
+| `spin_some()` | 溜まっているコールバックを実行して、待たずに戻る |
+| `spin_once(timeout)` | 受信かタイマの期限を、最長 `timeout` だけ待って、実行して戻る。省略（負）なら、仕事が来るまで待つ。`0` なら待たずに 1 回実行する |
+| `cancel()` | `spin` / `spin_once` を止める。コールバックの中や、別のスレッドから呼べる |
+
+- コールバックはすべて、`spin` を呼んだ 1 つのスレッドで、順に実行する。コールバックの中で時間のかかる処理をすると、ほかのコールバックが待たされる
+- 従来の `rclcpp::spin(node)` / `rclcpp::spin_some(node)` は、そのまま使える（`spin(node)` は、`SingleThreadedExecutor` と同じ動作）
+- 未対応: `MultiThreadedExecutor`、`spin_all`、`spin_until_future_complete`（Client と Future がないため）、`CallbackGroup`。ノード名は `CONFIG_MROS_Z_NODE_NAME` で 1 つに固定のため、複数ノードを使っても、ROS 2 のグラフには 1 つのノードとして見える
+- サンプル: `workspace/executor_cpp`（タイマで `/chatter` に publish し、`/reply` を受信する）
+
+```bash
+west build -b nucleo_h743zi mros-z/workspace/executor_cpp -p -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+```
+
+```bash
+ros2 topic echo /chatter std_msgs/msg/String                        # 1 秒ごとに Hello from executor: N
+ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソールに I heard: 'hello'
+```
+
+PC 上のテスト（`tests/host/test_executor.cpp`）と CI のビルドまでは確認済み。実機での確認は未実施。
 
 ### 残りの作業
 
