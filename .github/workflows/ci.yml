@@ -1,0 +1,80 @@
+name: CI
+
+# ビルドチェックのための CI（#8）
+#   host-test    : PC 上のテスト（Zephyr 不要）と、生成ヘッダが最新かの確認
+#   zephyr-build : 全サンプルを nucleo_h743zi 向けにビルドできるか確認する（実機は使わない）
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  host-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host tests (g++ / python3)
+        run: sh tests/host/run.sh
+
+  zephyr-build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        sample:
+          - cpp_check
+          - pub_string
+          - sub_string
+          - pub_string_cpp
+          - sub_string_cpp
+          - pub_float32_cpp
+          - sub_uint16_cpp
+          - pub_twist_cpp
+          - sub_pose_cpp
+          - pub_image_cpp
+          - pub_imu_cpp
+          - sub_imu_cpp
+          - ros2_talker
+          - ros2_listener
+    steps:
+      # west.yml の self.path が mros-z なので、この名前のディレクトリへ取得する
+      - name: Checkout mros-z
+        uses: actions/checkout@v4
+        with:
+          path: mros-z
+
+      # ros2_talker / ros2_listener がソースを直接参照する、ROS 2 公式サンプル
+      - name: Checkout ros2/examples (jazzy)
+        if: startsWith(matrix.sample, 'ros2_')
+        uses: actions/checkout@v4
+        with:
+          repository: ros2/examples
+          ref: jazzy
+          path: ros2_examples
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # west init -l / west update / Python 依存 / Zephyr SDK をまとめて用意する
+      - name: Setup Zephyr (west workspace + SDK)
+        uses: zephyrproject-rtos/action-zephyr-setup@v1
+        with:
+          app-path: mros-z
+          toolchains: arm-zephyr-eabi
+          sdk-version: 1.0.1
+
+      - name: Build ${{ matrix.sample }} (nucleo_h743zi)
+        run: |
+          west build -b nucleo_h743zi -p always \
+            mros-z/workspace/${{ matrix.sample }} -- \
+            -DROS2_EXAMPLES_DIR=${{ github.workspace }}/ros2_examples
