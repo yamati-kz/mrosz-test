@@ -493,7 +493,13 @@ ros2 topic echo /chatter std_msgs/msg/String                        # 1 秒ご�
 ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソールに I heard: 'hello'
 ```
 
-PC 上のテスト（`tests/host/test_executor.cpp`）と CI のビルドまでは確認済み。実機での確認は未実施。
+実機での確認（2026-12-07、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）:
+
+| 項目 | 結果 |
+|---|---|
+| タイマ + publish | orin の `ros2 topic echo /chatter` で、`Hello from executor: 0` から 15 以降まで、欠落なく順に受信 |
+| Subscription | orin の `ros2 topic pub -r 1 /reply ...` を、マイコンが `I heard: 'hello'` として受信 |
+| 同時動作 | タイマの `Publishing: ...` と `I heard: ...` が、1 つの `spin` の中で交互に実行された |
 
 ### 残りの作業
 
