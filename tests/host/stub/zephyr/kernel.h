@@ -15,3 +15,8 @@ static inline int k_mutex_unlock(k_mutex*){return 0;}
 static inline int k_sleep(k_timeout_t){return 0;}
 static long long g_now_ms = 0;
 static inline long long k_uptime_get(void){ return g_now_ms; }
+
+/* スタック使用量の確認（サンプル用）。PC では何もしない */
+typedef void *k_tid_t;
+static inline k_tid_t k_current_get(void) { return 0; }
+static inline int k_thread_stack_space_get(k_tid_t t, size_t *unused) { (void)t; *unused = 0; return 0; }

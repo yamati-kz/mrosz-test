@@ -66,8 +66,12 @@ int main(void)
 	auto timer = node->create_wall_timer(2s, [node]() {
 		auto name = node->get_parameter("my_parameter").as_string();
 
-		RCLCPP_INFO(node->get_logger(), "Hello %s! count=%d", name.c_str(),
-			    static_cast<int>(node->get_parameter("count").as_int()));
+		size_t unused = 0;
+
+		k_thread_stack_space_get(k_current_get(), &unused);
+		RCLCPP_INFO(node->get_logger(), "Hello %s! count=%d (stack unused: %u)", name.c_str(),
+			    static_cast<int>(node->get_parameter("count").as_int()),
+			    static_cast<unsigned int>(unused));
 	});
 
 	rclcpp::spin(node);
