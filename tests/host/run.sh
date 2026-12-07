@@ -17,6 +17,11 @@ g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
 # 1c. Executor（#16）: SingleThreadedExecutor の spin / spin_some / spin_once / cancel
 g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
     -Itests/host/stub -Iinclude tests/host/test_executor.cpp -o /tmp/test_executor
+
+# 1d. パラメータ（#18）: API と、Parameter Services（ros2 param の相手）
+g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
+    -Itests/host/stub -Iinclude tests/host/test_parameters.cpp -o /tmp/test_parameters
+/tmp/test_parameters
 /tmp/test_executor
 /tmp/test_service
 

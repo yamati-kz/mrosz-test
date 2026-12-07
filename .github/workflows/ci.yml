@@ -45,6 +45,7 @@ jobs:
           - sub_imu_cpp
           - service_add_two_ints_cpp
           - executor_cpp
+          - parameter_cpp
           - ros2_talker
           - ros2_listener
     steps:

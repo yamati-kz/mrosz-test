@@ -14,7 +14,9 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
+#include "rclcpp/detail/node_parameters.hpp"
 #include "rclcpp/logging.hpp"
+#include "rclcpp/parameter.hpp"
 #include "rclcpp/publisher.hpp"
 #include "rclcpp/qos.hpp"
 #include "rclcpp/service.hpp"
@@ -105,6 +107,128 @@ public:
 	}
 
 	/*
+	 * パラメータ (#18)。最初に使ったときに、Parameter Services（`ros2 param ...` 用）と
+	 * /parameter_events を作る。例外は使わないので、失敗は戻り値と警告で知らせる。
+	 */
+
+	/*
+	 * 宣言して、値を返す。すでに宣言済みなら警告して、今の値を返す。
+	 * 例: auto name = declare_parameter<std::string>("my_parameter", "world");
+	 */
+	template <typename ParameterT>
+	ParameterT declare_parameter(const std::string &name, const ParameterT &default_value,
+				     const rcl_interfaces::msg::ParameterDescriptor &descriptor =
+					     rcl_interfaces::msg::ParameterDescriptor())
+	{
+		ParameterValue value;
+
+		parameters().declare(name, ParameterValue(default_value), descriptor, &value);
+		return detail::value_as<ParameterT>(value);
+	}
+
+	ParameterValue declare_parameter(const std::string &name, const ParameterValue &default_value,
+					 const rcl_interfaces::msg::ParameterDescriptor &descriptor =
+						 rcl_interfaces::msg::ParameterDescriptor())
+	{
+		ParameterValue value;
+
+		parameters().declare(name, default_value, descriptor, &value);
+		return value;
+	}
+
+	bool has_parameter(const std::string &name) { return parameters().has(name); }
+
+	void undeclare_parameter(const std::string &name)
+	{
+		if (!parameters().undeclare(name)) {
+			printk("[WARN] [mros_z]: parameter '%s' cannot be undeclared\n", name.c_str());
+		}
+	}
+
+	/* 未宣言なら、値のない Parameter（get_type() が PARAMETER_NOT_SET）を返す */
+	Parameter get_parameter(const std::string &name) { return parameters().get(name); }
+
+	/* 宣言済みで、型が合えば true（parameter に値を入れる） */
+	template <typename ParameterT>
+	bool get_parameter(const std::string &name, ParameterT &parameter)
+	{
+		Parameter p = parameters().get(name);
+
+		if (p.get_type() == ParameterValue(ParameterT()).get_type()) {
+			parameter = detail::value_as<ParameterT>(p.get_parameter_value());
+			return true;
+		}
+		return false;
+	}
+
+	/* 取れなければ alternative_value を入れる。取れたら true */
+	template <typename ParameterT>
+	bool get_parameter_or(const std::string &name, ParameterT &parameter,
+			      const ParameterT &alternative_value)
+	{
+		if (get_parameter(name, parameter)) {
+			return true;
+		}
+		parameter = alternative_value;
+		return false;
+	}
+
+	rcl_interfaces::msg::SetParametersResult set_parameter(const Parameter &parameter)
+	{
+		return parameters().set_one(parameter);
+	}
+
+	std::vector<rcl_interfaces::msg::SetParametersResult>
+	set_parameters(const std::vector<Parameter> &parameters_to_set)
+	{
+		std::vector<rcl_interfaces::msg::SetParametersResult> results;
+
+		for (const auto &p : parameters_to_set) {
+			results.push_back(parameters().set_one(p));
+		}
+		return results;
+	}
+
+	rcl_interfaces::msg::SetParametersResult
+	set_parameters_atomically(const std::vector<Parameter> &parameters_to_set)
+	{
+		return parameters().set_atomically(parameters_to_set);
+	}
+
+	rcl_interfaces::msg::ParameterDescriptor describe_parameter(const std::string &name)
+	{
+		rcl_interfaces::msg::ParameterDescriptor d;
+
+		parameters().describe(name, &d);
+		return d;
+	}
+
+	rcl_interfaces::msg::ListParametersResult
+	list_parameters(const std::vector<std::string> &prefixes, uint64_t depth)
+	{
+		return parameters().list(prefixes, depth);
+	}
+
+	/*
+	 * パラメータを変更する前に呼ばれる。戻り値の successful が false なら、変更は拒否される。
+	 * 戻り値の shared_ptr を持っている間だけ有効。
+	 */
+	template <typename CallbackT>
+	std::shared_ptr<OnSetParametersCallbackHandle> add_on_set_parameters_callback(CallbackT callback)
+	{
+		auto handle = std::make_shared<OnSetParametersCallbackHandle>();
+
+		handle->callback = std::move(callback);
+		parameters().add_callback(handle);
+		return handle;
+	}
+
+	void remove_on_set_parameters_callback(const OnSetParametersCallbackHandle *handle)
+	{
+		parameters().remove_callback(handle);
+	}
+
+	/*
 	 * 周期 period で callback（引数なし）を呼ぶタイマを作る。呼ばれるのは spin / spin_some の中。
 	 * 例: create_wall_timer(500ms, std::bind(&MinimalPublisher::timer_callback, this))
 	 */
@@ -131,6 +255,9 @@ public:
 		for (auto &svc : services_) {
 			svc->execute_pending();
 		}
+		if (parameters_) {
+			parameters_->execute_pending();
+		}
 
 		int64_t now = k_uptime_get();
 
@@ -156,7 +283,22 @@ public:
 	}
 
 private:
+	/* 最初に使ったときに作る */
+	detail::NodeParameters &parameters()
+	{
+		if (!parameters_) {
+			auto p = std::make_shared<detail::NodeParameters>(name_);
+
+			p->start();
+			parameters_ = p;
+			parameters_impl_ = p.get();
+		}
+		return *parameters_impl_;
+	}
+
 	std::string name_;
+	std::shared_ptr<detail::ParametersInterface> parameters_;
+	detail::NodeParameters *parameters_impl_ = nullptr;
 	std::vector<std::shared_ptr<SubscriptionBase>> subscriptions_;
 	std::vector<std::shared_ptr<ServiceBase>> services_;
 	std::vector<TimerBase::SharedPtr> timers_;

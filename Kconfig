@@ -39,7 +39,7 @@ config MROS_Z_NETWORK_TIMEOUT_SEC
 
 config MROS_Z_MAX_PUBLISHERS
 	int "Maximum number of publishers"
-	default 4
+	default 6
 	range 1 32
 
 config MROS_Z_MAX_SUBSCRIPTIONS
@@ -49,8 +49,11 @@ config MROS_Z_MAX_SUBSCRIPTIONS
 
 config MROS_Z_MAX_SERVICES
 	int "Maximum number of service servers"
-	default 4
+	default 10
 	range 1 32
+	help
+	  Parameters use 6 of them (get/set/list/describe ... services), and
+	  a /parameter_events publisher is added to MROS_Z_MAX_PUBLISHERS.
 
 config MROS_Z_MAX_PENDING_REQUESTS
 	int "Maximum number of service requests held at once"
