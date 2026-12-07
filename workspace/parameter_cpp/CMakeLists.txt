@@ -9,8 +9,7 @@ target_sources(app PRIVATE
 )
 target_include_directories(app PRIVATE ../common/include)
 
-# デバッグ用: west build ... -DABORT_TRACE=ON で、abort() の呼び出し元を表示する
+# デバッグ用: west build ... -DABORT_TRACE=ON で、致命的エラーのとき、スタックのアドレスを表示する
 if(ABORT_TRACE)
   target_sources(app PRIVATE src/abort_trace.c)
-  target_link_options(app PRIVATE -Wl,--wrap=abort)
 endif()
