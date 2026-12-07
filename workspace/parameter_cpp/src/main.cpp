@@ -22,6 +22,17 @@
 
 using namespace std::chrono_literals;
 
+/* 全スレッドの、スタックの大きさと余り（最大使用量の確認用） */
+static void print_thread(const struct k_thread *thread, void *)
+{
+	size_t unused = 0;
+	const char *name = k_thread_name_get(const_cast<struct k_thread *>(thread));
+
+	k_thread_stack_space_get(thread, &unused);
+	printk("[stack] %-16s size=%u unused=%u\n", name != nullptr && name[0] != '\0' ? name : "(no name)",
+	       static_cast<unsigned int>(thread->stack_info.size), static_cast<unsigned int>(unused));
+}
+
 int main(void)
 {
 	int ret = net_helper_wait_ipv4(K_SECONDS(60));
@@ -64,6 +75,11 @@ int main(void)
 		});
 
 	auto timer = node->create_wall_timer(2s, [node]() {
+		static int tick;
+
+		if (++tick % 5 == 0) {
+			k_thread_foreach_unlocked(print_thread, nullptr);
+		}
 		auto name = node->get_parameter("my_parameter").as_string();
 
 		size_t unused = 0;

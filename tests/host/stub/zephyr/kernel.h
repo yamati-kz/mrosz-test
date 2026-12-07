@@ -17,6 +17,9 @@ static long long g_now_ms = 0;
 static inline long long k_uptime_get(void){ return g_now_ms; }
 
 /* スタック使用量の確認（サンプル用）。PC では何もしない */
-typedef void *k_tid_t;
+struct k_thread { struct { size_t size; } stack_info; };
+typedef struct k_thread *k_tid_t;
 static inline k_tid_t k_current_get(void) { return 0; }
-static inline int k_thread_stack_space_get(k_tid_t t, size_t *unused) { (void)t; *unused = 0; return 0; }
+static inline const char *k_thread_name_get(k_tid_t) { return ""; }
+static inline void k_thread_foreach_unlocked(void (*cb)(const struct k_thread *, void *), void *u) { (void)cb; (void)u; }
+static inline int k_thread_stack_space_get(const struct k_thread *t, size_t *unused) { (void)t; *unused = 0; return 0; }
