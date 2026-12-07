@@ -533,7 +533,40 @@ ros2 param describe /mros_z_node count
 ros2 topic echo /parameter_events
 ```
 
-実機での確認結果は、確認後に追記する。
+#### 動作確認の結果（Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）
+
+| 確認 | 結果 |
+|---|---|
+| `ros2 param list /mros_z_node` | `count`、`enabled`、`gain`、`my_parameter` が出る |
+| `ros2 param get /mros_z_node my_parameter` | `String value is: world` |
+| `ros2 param set /mros_z_node my_parameter ROS` | `Set parameter successful`。ボードの表示が `Hello ROS!` に変わる |
+| `ros2 param set /mros_z_node count 50` | 成功。表示が `count=50` に変わる |
+| `ros2 param set /mros_z_node count 200`（範囲 0〜100） | 失敗: `Parameter count doesn't comply with integer range.` |
+| `ros2 param set /mros_z_node count hello`（型違い） | 失敗: `Wrong parameter type, parameter {count} is of type {integer}, setting it to type {string} is not allowed.` |
+| `ros2 param describe /mros_z_node count` | 型、説明（`0 to 100`）、範囲（最小 0、最大 100、ステップ 1）が出る |
+| `set` を繰り返す（30 回、300 回） | 成功する `set` は、すべて反映された（ハンドラ入りのビルド） |
+| 範囲外の `set` を 22 回連続 | すべて拒否された。ボードは動き続けた |
+
+未確認: `ros2 param dump`、`ros2 param set` の `enabled`（bool）と `gain`（double）、`/parameter_events` に `/mros_z_node` からの通知が出ること（`ros2 topic echo` には、orin 側のノードの通知だけが見えた）。
+
+#### 既知の問題（#26）
+
+パラメータの `set` のあとに、**まれにボードが `abort()` で落ちる**ことがある。原因は調査中。
+
+- `set` のコールバック（`[INFO] [rclcpp]: set ...`）の直後に `abort()` が出る。落ちるのは main スレッド。
+- 実機で約 6 回確認した。いずれも、致命的エラーのハンドラ（`k_sys_fatal_error_handler`）を入れていないビルドで、起動後の最初の数回の `set` で落ちた。
+- ハンドラ入りのビルドでは、成功する `set` を約 400 回繰り返しても落ちなかった。ただし、ハンドラが落ちる原因を防ぐ理由は分かっていない（タイミング依存の可能性もある）。
+- 別の回に、`abort()` なしで出力が止まった。`picocom` を開くとボードがリセットされるので、再起動しただけの可能性もある。
+- スタック不足ではない（main スレッドで約 12.8 KB / 16 KB が余っている）。ホストテストの AddressSanitizer / UBSan / valgrind でも問題は出ない。
+
+調べるための道具として、`workspace/parameter_cpp` に次を入れてある。
+
+- 致命的エラー時に、スタック上のコードのアドレスを表示する（`arm-zephyr-eabi-addr2line -e build/zephyr/zephyr.elf -f -C <アドレス>` で関数名になる）。
+- 10 秒ごとに、全スレッドのスタックの余りを `[stack] ...` として表示する（`CONFIG_THREAD_STACK_INFO`、`CONFIG_INIT_STACKS`）。
+- `-DABORT_TRACE=ON` でビルドすると、同様のハンドラを別ファイル（`src/abort_trace.c`）から入れる。
+
+落ちた状態を、リセットせずにデバッガから読む手順は、#26 に書いてある。
+
 
 ### 残りの作業
 
