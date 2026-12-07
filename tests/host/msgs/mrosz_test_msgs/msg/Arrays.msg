@@ -1,0 +1,11 @@
+# 固定長・上限つき・可変長の配列、入れ子の配列（#10）
+uint8[4] fixed_u8
+float64[3] fixed_f64
+int32[<=3] bounded_i32
+bool[] flags
+string[] names
+string[2] two_names
+geometry_msgs/Vector3[2] vecs
+std_msgs/Header[] headers
+string<=4[] short_names
+uint16 tail
