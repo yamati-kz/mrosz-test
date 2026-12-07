@@ -275,7 +275,7 @@ mros2-mbed / mros2-esp32 のサンプルが使う型に対応した。`.msg` か
 |---|---|---|
 | `std_msgs` | `String`、`Bool`、`Int32`、`Float32`、`Float64`、`UInt16`、`UInt32`、`Header` | `pub_float32_cpp`、`sub_uint16_cpp`（`pub_string_cpp` など） |
 | `geometry_msgs` | `Vector3`、`Point`、`Quaternion`、`Pose`、`Twist` | `pub_twist_cpp`（`/cmd_vel`）、`sub_pose_cpp`（`/pose`） |
-| `sensor_msgs` | `Image` | `pub_image_cpp`（`/image`、mono8 の 32x24） |
+| `sensor_msgs` | `Image`、`Imu` | `pub_image_cpp`（`/image`、mono8 の 32x24）、`pub_imu_cpp` / `sub_imu_cpp`（`/imu`） |
 | `builtin_interfaces` | `Time` | （`Header` と `Image` が使う） |
 
 使い方は、これまでの API と同じ。
@@ -293,7 +293,7 @@ python3 tools/mros_z_gen.py --verify-ros /opt/ros/jazzy/share   # ROS 2 の PC �
 tests/host/run.sh                                            # PC 上のテスト（Zephyr は不要）
 ```
 
-- 型ハッシュ（`RIHS01_...`）は、ROS 2 の型記述（REP-2011）から計算する。`--verify-ros` で、全 15 型が ROS 2 Jazzy の値と一致することを確認済み
+- 型ハッシュ（`RIHS01_...`）は、ROS 2 の型記述（REP-2011）から計算する。`--verify-ros` で、全 16 型（`Imu` を含む）が ROS 2 Jazzy の値と一致することを確認済み
 - ヘッダの名前は rosidl と同じ変換（`UInt16` → `u_int16.hpp`）
 - 同じ仕組みで、`String` も CDR の汎用の経路を通る（C 層の `mros_z_*_raw` API）
 - 制限: `Image` は、大きい画像だと zenoh-pico のバッチサイズと RAM の調整が必要。そのほかの `.msg` の対応範囲は、次の「あらゆる型への対応（#10）」を参照
@@ -344,10 +344,22 @@ python3 tools/mros_z_gen.py --msgs-dir /opt/ros/jazzy/share --only sensor_msgs/m
 - 生成した `include/<パッケージ>/msg/*.hpp` は、リポジトリに入れて使う（`tools/mros_z_gen.py --check` の対象は、`msgs/` の型だけ）
 - PC 上のテスト（`tests/host/run.sh`）に、全プリミティブ型、配列、定数、入れ子の配列、切れたデータの拒否を追加した。テスト用の `.msg` は `tests/host/msgs/`
 
-未確認（実機・ROS 2 での確認が必要）:
+実機・ROS 2 での確認（2026-12-07、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）:
 
-- `string<=N`、`T[<=N]`、固定長配列を含む型の**型ハッシュ**が、ROS 2 の値と一致するか（`--verify-ros` で確認できる）
-- 上記の型を、実機から送受信したときの `ros2 topic echo` / `ros2 topic pub` の結果。CDR のバイト列は、PC 上のテストで、手計算の期待値と一致している
+固定長配列 `float64[9]` を 3 つ持つ `sensor_msgs/Imu` で確認した（サンプル: `pub_imu_cpp`、`sub_imu_cpp`）。
+
+| 項目 | 結果 |
+|---|---|
+| 型ハッシュ（`--verify-ros`） | `sensor_msgs/msg/Imu` が ROS 2 Jazzy の値（`RIHS01_7d9a00ff...`）と一致。`ros2 topic info -v /imu` の表示も同じ |
+| 送信（`pub_imu_cpp`） | 動作。orin の `ros2 topic echo /imu sensor_msgs/msg/Imu` で、3 つの配列 27 要素（0.0〜0.8、1.0〜1.8、2.0〜2.8）が添字の順に届いた。`frame_id`、`linear_acceleration.z` も一致 |
+| 受信（`sub_imu_cpp`） | 動作。orin の `ros2 topic pub -r 1 /imu ...` を、マイコンが 49 回送信に対して 49 回、すべて同じ値で受信した |
+
+- `0.30000000000000004` などの表示は、サンプルが `0.1 * i` を倍精度で計算した結果で、誤差ではない
+- 起動済みのルータがあると、`rmw_zenohd` の再起動は `Address already in use` になる（動作には影響しない）
+
+未確認:
+
+- `string<=N`、`T[<=N]`（上限つき配列）を含む型の**型ハッシュ**。これらを使う ROS 2 の型で、`--verify-ros` を実行して確認する。PC 上のテストでは、CDR のバイト列は手計算の期待値と一致している
 
 ### 動作確認の結果（Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）
 
