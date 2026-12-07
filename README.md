@@ -449,7 +449,15 @@ export RMW_IMPLEMENTATION=rmw_zenoh_cpp
 ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: 2, b: 3}"   # sum=5
 ```
 
-**実機での確認は未実施**（PC 上のテストと CI のビルドまで）。`ros2 service list`、`ros2 service call` の応答を、Nucleo-H743ZI2 と ROS 2 Jazzy（rmw_zenoh_cpp）で確認する。
+実機での確認（2026-12-07、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）:
+
+| 項目 | 結果 |
+|---|---|
+| 起動 | `service: 0/add_two_ints/example_interfaces::srv::dds_::AddTwoInts_/RIHS01_e118de6b...` が出て、`Ready to add two ints.` を表示 |
+| グラフ | orin の `ros2 service list -t` に `/add_two_ints [example_interfaces/srv/AddTwoInts]`、`ros2 node info /mros_z_node` の Service Servers に `/add_two_ints` が表示された |
+| 呼び出し | `ros2 service call /add_two_ints example_interfaces/srv/AddTwoInts "{a: 2, b: 3}"` で `sum=5` を受信 |
+| 連続呼び出し | 同じ呼び出しを 10 回続けて、10 回とも `sum=5`（保持スロットが解放され続けることを確認） |
+| 負数と大きい値 | `{a: -7, b: 1000000000000}` を、マイコンが正しく受信し、`999999999993` を返信（マイコンのログで確認） |
 
 ### 残りの作業
 
