@@ -8,6 +8,8 @@
 
 #include <mros_z/mros_z.h>
 
+#include "rclcpp/detail/context.hpp"
+#include "rclcpp/executors.hpp"
 #include "rclcpp/logging.hpp"
 #include "rclcpp/node.hpp"
 #include "rclcpp/publisher.hpp"
@@ -17,14 +19,6 @@
 #include "rclcpp/timer.hpp"
 
 namespace rclcpp {
-
-namespace detail {
-inline bool &ok_flag()
-{
-	static bool ok = false;
-	return ok;
-}
-} // namespace detail
 
 /*
  * Zenoh セッションを開く。IPv4 アドレスが付いたあとに呼ぶこと
@@ -62,14 +56,13 @@ inline void spin_some(const std::shared_ptr<Node> &node)
 	node->execute_pending();
 }
 
-/* shutdown されるまで、受信したメッセージのコールバックを呼び続ける */
+/* shutdown されるまで、受信したメッセージのコールバックを呼び続ける（SingleThreadedExecutor と同じ） */
 inline void spin(const std::shared_ptr<Node> &node)
 {
-	while (ok()) {
-		/* 受信かタイマの期限まで待つ（最長 100 ms） */
-		k_sem_take(&detail::wake_sem(), K_MSEC(node->wait_time_ms(100)));
-		node->execute_pending();
-	}
+	executors::SingleThreadedExecutor executor;
+
+	executor.add_node(node);
+	executor.spin();
 }
 
 } // namespace rclcpp

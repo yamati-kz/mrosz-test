@@ -13,6 +13,11 @@ python3 tools/mros_z_gen.py --check && echo "GEN_UP_TO_DATE"
 # 1b. Service Server（#11）: 型ハッシュ、CDR、受信 -> spin -> 返信
 g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
     -Itests/host/stub -Iinclude tests/host/test_service.cpp -o /tmp/test_service
+
+# 1c. Executor（#16）: SingleThreadedExecutor の spin / spin_some / spin_once / cancel
+g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
+    -Itests/host/stub -Iinclude tests/host/test_executor.cpp -o /tmp/test_executor
+/tmp/test_executor
 /tmp/test_service
 
 # 2. 任意の .msg からの生成（#10）: テスト用の .msg（tests/host/msgs/）を別の場所へ生成して試す
