@@ -15,12 +15,36 @@
 #include <string>
 
 #include <zephyr/kernel.h>
+#include <zephyr/fatal.h>
 
 #include "rclcpp/rclcpp.hpp"
 
 #include "net_helper.h"
 
 using namespace std::chrono_literals;
+
+/*
+ * 致命的エラー（abort() など）のとき、スタックにあるコード領域のアドレスを表示する。
+ * abort() の呼び出し元を調べるため。アドレスは addr2line で関数名にできる:
+ *   arm-zephyr-eabi-addr2line -e build/zephyr/zephyr.elf -f -C <アドレス...>
+ */
+extern "C" void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
+{
+	const uint32_t *sp = reinterpret_cast<const uint32_t *>(esf);
+	int found = 0;
+
+	printk("fatal error %u, esf=%p\n", reason, static_cast<const void *>(esf));
+	printk("code addresses on the stack (nearest first):\n");
+	for (int i = 0; sp != nullptr && i < 800 && found < 60; i++) {
+		uint32_t v = sp[i];
+
+		if (v >= 0x08000000U && v < 0x08200000U && (v & 1U)) {
+			printk("  %08x\n", static_cast<unsigned int>(v));
+			found++;
+		}
+	}
+	k_fatal_halt(reason);
+}
 
 /* 全スレッドの、スタックの大きさと余り（最大使用量の確認用） */
 static void print_thread(const struct k_thread *thread, void *)

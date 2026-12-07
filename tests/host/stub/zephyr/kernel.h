@@ -23,3 +23,7 @@ static inline k_tid_t k_current_get(void) { return 0; }
 static inline const char *k_thread_name_get(k_tid_t) { return ""; }
 static inline void k_thread_foreach_unlocked(void (*cb)(const struct k_thread *, void *), void *u) { (void)cb; (void)u; }
 static inline int k_thread_stack_space_get(const struct k_thread *t, size_t *unused) { (void)t; *unused = 0; return 0; }
+
+/* fatal.h の代わり（サンプルの致命的エラーハンドラ用） */
+struct arch_esf { unsigned int r[8]; };
+static inline void k_fatal_halt(unsigned int) {}
