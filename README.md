@@ -1,5 +1,7 @@
 # mros-z
 
+[![CI](https://github.com/yamati-kz/mrosz-test/actions/workflows/ci.yml/badge.svg)](https://github.com/yamati-kz/mrosz-test/actions/workflows/ci.yml)
+
 Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rmw_zenoh）のノードと、Zenoh を介して通信する。
 
 > 状態: **Nucleo-H743ZI2 で `std_msgs/msg/String` の publish / subscribe を実機確認済み**（2026-12-05 時点）。
@@ -48,6 +50,18 @@ west flash
 ```
 
 コンソールは ST-LINK の仮想 COM ポート（115200 8N1）。
+
+## CI（#8）
+
+GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Request ごとにビルドチェックを行う。実機は使わない。
+
+| ジョブ | 内容 |
+|---|---|
+| `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
+| `zephyr-build` | `workspace/` の全サンプル 14 本を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+
+- サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
+- 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
 
 ## 動作確認の構成
 
