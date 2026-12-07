@@ -309,10 +309,11 @@ tests/host/run.sh                                            # PC 上のテス�
 | `Pose` 受信（`sub_pose_cpp`） | 動作、orin の `ros2 topic pub /pose` の値（position 1,2,3、orientation 0,0,0,1）を、マイコンが同じ値で受信 |
 | `UInt16` 受信（`sub_uint16_cpp`） | 動作、orin の `ros2 topic pub /uint16` の 1234 と 65535 を、マイコンが同じ値で受信（符号なしの 2 バイトを確認） |
 | `Float32` 送信（`pub_float32_cpp`） | 動作、orin の `ros2 topic echo /float32` で、0.0 から 0.5 ずつ増える値を受信 |
-| `Image` 送信（`pub_image_cpp`） | 未確認 |
+| `Image` 送信（`pub_image_cpp`） | 動作、orin の `ros2 topic echo /image --no-arr` で、24x32、mono8、step 32、data 768 バイト、`header.stamp` が 1 秒ずつ増えるのを受信 |
 
 - `Twist` で、`double` の 8 バイト境界と、入れ子の構造体（`linear` / `angular`）の CDR 変換が、ROS 2 側と合うことを確認した
 - `Pose` で、入れ子の構造体の受信（CDR の読み取り）も、ROS 2 側の送信と合うことを確認した
+- `Image` で、入れ子の `Header`、文字列、可変長配列（`uint8[]`）の変換も、ROS 2 側と合うことを確認した。768 バイトでは、zenoh-pico のバッファ調整は不要だった。大きい画像は未確認
 - orin の表示 `0.30000000000000004` は、サンプルが `0.1 * 3` を倍精度で計算した結果で、誤差ではない
 - ビルド時に、ルータの locator を指定する（既定値は `192.168.11.2`）。書き込みは、openocd を指定する
 
@@ -335,6 +336,5 @@ ros2 topic echo /image sensor_msgs/msg/Image --no-arr             # pub_image_cp
 
 ### 残りの作業
 
-- 上の「未確認」の 1 サンプル（`Image`）を、実機で確認する
 - 確認後に、`feature/msg-types` を `main` に反映する
 - 周期が約 1% 速い件は、#20 で扱う
