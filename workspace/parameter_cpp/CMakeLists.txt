@@ -8,3 +8,9 @@ target_sources(app PRIVATE
   ../common/src/net_helper.c
 )
 target_include_directories(app PRIVATE ../common/include)
+
+# デバッグ用: west build ... -DABORT_TRACE=ON で、abort() の呼び出し元を表示する
+if(ABORT_TRACE)
+  target_sources(app PRIVATE src/abort_trace.c)
+  target_link_options(app PRIVATE -Wl,--wrap=abort)
+endif()
