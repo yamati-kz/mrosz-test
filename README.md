@@ -754,3 +754,6 @@ ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 10
 | 実行中の Cancel | `return_code=0` → `CANCELED` |
 | `order: 9001`（公式サンプルは 9000 超を拒否） | `Goal was rejected.` |
 | 2つの Goal の同時実行（`order: 20` と `15`） | 両方 `SUCCEEDED`。Feedback は 19 件と 14 件で欠けなし |
+| `order: 5` を連続50回 | 全て `SUCCEEDED`、Feedback の欠けなし |
+
+再テストとして、2つのサンプルの両方で、成功・Cancel・拒否・同時実行・連続50回をまとめて実行し、全て成功した（`WARN` なし。最初の `send_goal` が止まる現象も起きなかった）。
