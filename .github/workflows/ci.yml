@@ -18,14 +18,55 @@ permissions:
   contents: read
 
 jobs:
-  probe:
+  host-test:
     runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host tests (g++ / python3)
+        run: sh tests/host/run.sh
+
+  zephyr-build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        sample:
+          - cpp_check
+          - pub_string
+          - sub_string
+          - pub_string_cpp
+          - sub_string_cpp
+          - pub_float32_cpp
+          - sub_uint16_cpp
+          - pub_twist_cpp
+          - sub_pose_cpp
+          - pub_image_cpp
+          - pub_imu_cpp
+          - sub_imu_cpp
+          - service_add_two_ints_cpp
+          - client_add_two_ints_cpp
+          - action_fibonacci_cpp
+          - action_client_fibonacci_cpp
+          - executor_cpp
+          - ros2_talker
+          - ros2_listener
+          - ros2_action_server
+          - ros2_action_server_not_composable
     steps:
       # west.yml の self.path が mros-z なので、この名前のディレクトリへ取得する
       - name: Checkout mros-z
         uses: actions/checkout@v4
         with:
           path: mros-z
+
+      # ros2_* のサンプルがソースを直接参照する、ROS 2 公式サンプル
+      - name: Checkout ros2/examples (jazzy)
+        if: startsWith(matrix.sample, 'ros2_')
+        uses: actions/checkout@v4
+        with:
+          repository: ros2/examples
+          ref: jazzy
+          path: ros2_examples
 
       - uses: actions/setup-python@v5
         with:
@@ -39,14 +80,8 @@ jobs:
           toolchains: arm-zephyr-eabi
           sdk-version: 1.0.1
 
-      - name: Probe std::thread in the toolchain
+      - name: Build ${{ matrix.sample }} (nucleo_h743zi)
         run: |
-          GXX=$(find / -name arm-zephyr-eabi-g++ -type f 2>/dev/null | head -1)
-          echo "$GXX"; "$GXX" -v 2>&1 | grep -oE -- "--(enable|disable)-(threads|libstdcxx-threads)[^ ]*"
-          F="-mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard -std=c++17 -fno-exceptions -fno-rtti"
-          echo '#include <thread>' | "$GXX" $F -x c++ -E -dM - | grep -E "GLIBCXX_HAS_GTHREADS|__cpp_threads|_REENTRANT" || echo "no gthreads macro"
-          printf '#include <thread>\nvoid f(int){}\nint main(){ std::thread{f,1}.detach(); }\n' > /tmp/t.cpp
-          "$GXX" $F -c /tmp/t.cpp -o /tmp/t.o && echo COMPILED && "$GXX" $F /tmp/t.o -o /tmp/t.elf --specs=nosys.specs 2>&1 | head -20
-          H=$(echo '#include <thread>' | "$GXX" $F -x c++ -E - | grep -oE '"[^"]*bits/std_thread.h"' | head -1 | tr -d '"')
-          echo "$H"; [ -n "$H" ] && sed -n 30,200p "$H"
-          true
+          west build -b nucleo_h743zi -p always \
+            mros-z/workspace/${{ matrix.sample }} -- \
+            -DROS2_EXAMPLES_DIR=${{ github.workspace }}/ros2_examples

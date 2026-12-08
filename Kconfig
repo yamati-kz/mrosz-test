@@ -70,6 +70,26 @@ config MROS_Z_MAX_PENDING_CALLS
 	default 4
 	range 1 32
 
+config MROS_Z_THREADS
+	bool "std::thread for unmodified ROS 2 samples"
+	depends on CPP && !SMP
+	help
+	  The Zephyr SDK toolchain has no std::thread. This provides one that runs
+	  on a small fixed pool of threads. It requires CONFIG_TIMESLICING=n.
+
+if MROS_Z_THREADS
+
+config MROS_Z_MAX_THREADS
+	int "Number of threads for std::thread"
+	default 2
+	range 1 8
+
+config MROS_Z_THREAD_STACK_SIZE
+	int "Stack size of each std::thread"
+	default 8192
+
+endif # MROS_Z_THREADS
+
 module = MROS_Z
 module-str = mros-z
 source "subsys/logging/Kconfig.template.log_config"

@@ -6,9 +6,10 @@
  *   send_goal / cancel_goal / get_result、feedback / status
  * get_result は、Goal が終わるまで返信を保留するので、rclcpp::Service ではなく C API を直接使う。
  *
- * スレッド: 受信は zenoh のスレッドでキューに積むだけ。コールバックと Goal の状態の変更は、
- * spin を呼んだスレッドで行う。ServerGoalHandle の publish_feedback / succeed / abort も、
- * spin のスレッド（コールバックやタイマ）から呼ぶこと。別スレッドからの呼び出しには未対応。
+ * スレッド: 受信は zenoh のスレッドでキューに積むだけで、コールバックは spin を呼んだ
+ * スレッドで実行する。ServerGoalHandle の publish_feedback / succeed / abort / canceled は、
+ * 別のスレッド（std::thread、#30）からも呼べる。Goal の状態は state_ のロックで守り、
+ * ロックを持ったままユーザのコールバックは呼ばない。
  *
  * 今の制限:
  *  - Cancel の時刻指定は、受理時刻（起動からの経過時間）と比べる。ROS 2 側の時刻とは合わないので、
@@ -75,7 +76,13 @@ public:
 	{
 		auto server = server_.lock();
 
-		if (server && status_ == Status::STATUS_ACCEPTED) {
+		if (!server) {
+			return;
+		}
+
+		typename Server<ActionT>::Lock lock(server->state_);
+
+		if (status_ == Status::STATUS_ACCEPTED) {
 			status_ = Status::STATUS_EXECUTING;
 			server->publish_status();
 		}
@@ -85,7 +92,13 @@ public:
 	{
 		auto server = server_.lock();
 
-		if (server && feedback && (is_executing() || is_canceling())) {
+		if (!server || !feedback) {
+			return;
+		}
+
+		typename Server<ActionT>::Lock lock(server->state_);
+
+		if (is_executing() || is_canceling()) {
 			server->publish_feedback(id_, *feedback);
 		}
 	}
@@ -108,7 +121,14 @@ private:
 	{
 		auto server = server_.lock();
 
-		if (!server || !is_active()) {
+		if (!server) {
+			printk("[WARN] [mros_z]: the goal is already finished\n");
+			return;
+		}
+
+		typename Server<ActionT>::Lock lock(server->state_);
+
+		if (!is_active()) {
 			printk("[WARN] [mros_z]: the goal is already finished\n");
 			return;
 		}
@@ -160,6 +180,7 @@ public:
 		  on_accepted_(std::move(on_accepted))
 	{
 		k_mutex_init(&mutex_);
+		k_mutex_init(&state_);
 	}
 
 	Server(const Server &) = delete;
@@ -240,6 +261,15 @@ private:
 	friend class ServerGoalHandle<ActionT>;
 
 	enum class Kind { SendGoal, CancelGoal, GetResult };
+
+	/* Goal の状態のロック（k_mutex は、同じスレッドから重ねて取れる） */
+	struct Lock {
+		explicit Lock(struct k_mutex &m) : mutex(m) { k_mutex_lock(&mutex, K_FOREVER); }
+		~Lock() { k_mutex_unlock(&mutex); }
+		Lock(const Lock &) = delete;
+		Lock &operator=(const Lock &) = delete;
+		struct k_mutex &mutex;
+	};
 
 	struct Pending {
 		mros_z_request_t *handle = nullptr;
@@ -382,7 +412,14 @@ private:
 	{
 		GoalResponse decision = GoalResponse::REJECT;
 
-		if (!find(p.id) && make_room()) {
+		bool room;
+
+		{
+			Lock lock(state_);
+
+			room = !find(p.id) && make_room();
+		}
+		if (room) {
 			decision = on_goal_(p.id, p.goal);
 		}
 
@@ -401,6 +438,8 @@ private:
 			if (decision == GoalResponse::ACCEPT_AND_EXECUTE) {
 				goal->status_ = GoalHandle::Status::STATUS_EXECUTING;
 			}
+			Lock lock(state_);
+
 			goals_.push_back(goal);
 		}
 
@@ -454,6 +493,7 @@ private:
 		Response res;
 
 		res.return_code = Response::ERROR_NONE;
+		k_mutex_lock(&state_, K_FOREVER);
 		if (p.id != zero && stamp == 0) {
 			auto goal = find(p.id);
 
@@ -476,9 +516,14 @@ private:
 			}
 		}
 
+		k_mutex_unlock(&state_);
+
 		for (const auto &g : targets) {
-			/* コールバックの中で Goal が終わった場合は、Cancel 中にしない */
-			if (on_cancel_(g) == CancelResponse::ACCEPT && is_cancelable(*g)) {
+			const bool accept = on_cancel_(g) == CancelResponse::ACCEPT;
+			Lock lock(state_);
+
+			/* コールバックの間に Goal が終わった場合は、Cancel 中にしない */
+			if (accept && is_cancelable(*g)) {
 				g->status_ = GoalHandle::Status::STATUS_CANCELING;
 				res.goals_canceling.push_back(goal_info(*g));
 			}
@@ -518,6 +563,8 @@ private:
 
 	void handle_get_result(const Pending &p)
 	{
+		/* 「実行中なら待たせる」の判定中に、別のスレッドで Goal が終わらないようにする */
+		Lock lock(state_);
 		auto goal = find(p.id);
 
 		if (!goal) {
@@ -542,6 +589,7 @@ private:
 
 	void publish_status()
 	{
+		Lock lock(state_);
 		action_msgs::msg::GoalStatusArray array;
 
 		for (const auto &g : goals_) {
@@ -582,8 +630,9 @@ private:
 	AcceptedCallback on_accepted_;
 	mros_z_publisher_t *feedback_pub_ = nullptr;
 	mros_z_publisher_t *status_pub_ = nullptr;
-	struct k_mutex mutex_;
+	struct k_mutex mutex_; /* queue_ 用 */
 	std::deque<Pending> queue_;
+	struct k_mutex state_; /* goals_ と、その中の状態 */
 	std::vector<std::shared_ptr<GoalHandle>> goals_;
 };
 
@@ -608,6 +657,22 @@ create_server(NodeT &&node, const std::string &name,
 	 */
 	node->add_waitable(server);
 	return ok ? server : nullptr;
+}
+
+/*
+ * rclcpp の 4 つの node interface を渡す形（公式サンプル member_functions.cpp の書き方、#30）。
+ * mros-z では、どれもノード自身なので、waitables だけを使う。
+ */
+template <typename ActionT, typename BaseT, typename ClockT, typename LoggingT, typename WaitablesT>
+typename Server<ActionT>::SharedPtr
+create_server(BaseT &&, ClockT &&, LoggingT &&, WaitablesT &&waitables, const std::string &name,
+	      typename Server<ActionT>::GoalCallback handle_goal,
+	      typename Server<ActionT>::CancelCallback handle_cancel,
+	      typename Server<ActionT>::AcceptedCallback handle_accepted)
+{
+	return create_server<ActionT>(std::forward<WaitablesT>(waitables), name,
+				      std::move(handle_goal), std::move(handle_cancel),
+				      std::move(handle_accepted));
 }
 
 } // namespace rclcpp_action

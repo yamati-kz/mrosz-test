@@ -1,0 +1,132 @@
+/*
+ * mros-z の <thread> (#30)
+ *
+ * Zephyr SDK のツールチェーンは「スレッドなし」で作られていて、std::thread は起動も
+ * join / detach もできない。無修正の ROS 2 サンプルのために、少数の固定スレッドに
+ * 仕事を渡す std::thread を用意する（CONFIG_MROS_Z_THREADS=y のときだけ使われる）。
+ *
+ * 本物との違い:
+ *  - 同時に動くのは CONFIG_MROS_Z_MAX_THREADS 個まで。超えた分は、空くまで始まらない
+ *  - 渡す関数と引数は、コピーできること
+ *  - スレッドは spin と同じ優先度で、時分割しない。sleep などで待たない処理は、spin を止める
+ *  - get_id、hardware_concurrency などはない
+ */
+#ifndef MROS_Z_COMPAT_THREAD_
+#define MROS_Z_COMPAT_THREAD_
+
+#include <bits/c++config.h>
+
+#ifdef _GLIBCXX_HAS_GTHREADS
+#include_next <thread>
+#else
+
+#ifdef _GLIBCXX_THREAD_H
+#error "mros-z: <bits/std_thread.h> が先に include されています。<thread> を先に include してください"
+#endif
+#define _GLIBCXX_THREAD_H 1
+
+#include <chrono>
+#include <exception>
+#include <functional>
+#include <memory>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+
+#include <zephyr/kernel.h>
+#include <zephyr/sys/printk.h>
+
+#include <mros_z/mros_z.h>
+
+namespace std {
+
+class thread {
+public:
+	thread() noexcept = default;
+
+	template <typename F, typename... Args,
+		  typename = enable_if_t<!is_same_v<decay_t<F>, thread>>>
+	explicit thread(F &&f, Args &&...args) : state_(make_shared<State>())
+	{
+		state_->fn = [fn = decay_t<F>(forward<F>(f)),
+			      bound = make_tuple(forward<Args>(args)...)]() mutable {
+			apply([&fn](auto &...a) { invoke(fn, std::move(a)...); }, bound);
+		};
+
+		auto *arg = new shared_ptr<State>(state_);
+
+		if (mros_z_thread_submit(&run, arg) != 0) {
+			printk("[ERROR] [mros_z]: unable to start a thread\n");
+			delete arg;
+			state_.reset();
+		}
+	}
+
+	thread(const thread &) = delete;
+	thread &operator=(const thread &) = delete;
+	thread(thread &&other) noexcept { swap(other); }
+	thread &operator=(thread &&other) noexcept
+	{
+		if (joinable()) {
+			terminate();
+		}
+		swap(other);
+		return *this;
+	}
+	~thread()
+	{
+		if (joinable()) {
+			terminate();
+		}
+	}
+
+	void swap(thread &other) noexcept { state_.swap(other.state_); }
+	bool joinable() const noexcept { return state_ != nullptr; }
+	void detach() { state_.reset(); }
+	void join()
+	{
+		if (state_) {
+			k_sem_take(&state_->done, K_FOREVER);
+			state_.reset();
+		}
+	}
+
+private:
+	struct State {
+		State() { k_sem_init(&done, 0, 1); }
+		function<void()> fn;
+		struct k_sem done;
+	};
+
+	static void run(void *arg)
+	{
+		auto *state = static_cast<shared_ptr<State> *>(arg);
+
+		(*state)->fn();
+		(*state)->fn = nullptr; /* 引数（Goal の handle など）を、ここで手放す */
+		k_sem_give(&(*state)->done);
+		delete state;
+	}
+
+	shared_ptr<State> state_;
+};
+
+namespace this_thread {
+
+inline void yield() noexcept { k_yield(); }
+
+template <typename Rep, typename Period>
+void sleep_for(const chrono::duration<Rep, Period> &d)
+{
+	const auto ms = chrono::ceil<chrono::milliseconds>(d).count();
+
+	if (ms > 0) {
+		k_sleep(K_MSEC(ms));
+	}
+}
+
+} // namespace this_thread
+} // namespace std
+
+#endif /* _GLIBCXX_HAS_GTHREADS */
+#endif /* MROS_Z_COMPAT_THREAD_ */
