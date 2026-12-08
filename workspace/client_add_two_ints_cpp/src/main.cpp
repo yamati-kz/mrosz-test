@@ -17,22 +17,6 @@
 using namespace std::chrono_literals;
 using AddTwoInts = example_interfaces::srv::AddTwoInts;
 
-/* 診断用（一時的）: zenoh-pico が使う k_malloc のヒープの使用量 */
-#if defined(CONFIG_SYS_HEAP_RUNTIME_STATS)
-#include <zephyr/sys/sys_heap.h>
-extern struct k_heap _system_heap;
-
-static int heap_used(void)
-{
-	struct sys_memory_stats stats = {};
-
-	sys_heap_runtime_stats_get(&_system_heap.heap, &stats);
-	return static_cast<int>(stats.allocated_bytes);
-}
-#else
-static int heap_used(void) { return 0; }
-#endif
-
 int main(void)
 {
 	int ret = net_helper_wait_ipv4(K_SECONDS(60));
@@ -59,8 +43,6 @@ int main(void)
 	unsigned int ng = 0;
 
 	while (rclcpp::ok()) {
-		const int heap_start = heap_used();
-
 		while (!client->wait_for_service(1s)) {
 			if (!rclcpp::ok()) {
 				return 0;
@@ -68,9 +50,6 @@ int main(void)
 			RCLCPP_INFO(node->get_logger(), "service not available, waiting again...");
 		}
 
-		k_sleep(K_MSEC(200)); /* 問い合わせの後片付けを待つ */
-
-		const int heap_probed = heap_used();
 		auto request = std::make_shared<AddTwoInts::Request>();
 
 		request->a = a;
@@ -90,9 +69,7 @@ int main(void)
 			       ng);
 		}
 		a++;
-		k_sleep(K_MSEC(800));
-		printk("  heap used %d (probe %+d, call %+d)\n", heap_used(), heap_probed - heap_start,
-		       heap_used() - heap_probed);
+		k_sleep(K_SECONDS(1));
 	}
 
 	rclcpp::shutdown();

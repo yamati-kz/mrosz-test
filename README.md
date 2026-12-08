@@ -514,7 +514,7 @@ ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソ�
 
 ## Service Client
 
-**状態: 実装済み。PC 上のテストは通過、実機では未確認。**
+**状態: Nucleo-H743ZI2 の実機で確認済み（2026-12-08）。**
 
 ROS 2 の Service を、マイコンから呼び出す。ROS 2 チュートリアルの `add_two_ints_client` と同じ書き方。Action Client（#29）の土台でもある。
 
@@ -559,6 +559,17 @@ ros2 run demo_nodes_cpp add_two_ints_server
 | 正常系 | orin に `Incoming request`、マイコンに `2 + 3 = 5 (ok 1, ng 0)` が出る |
 | 繰り返し（100 回以上） | `ng` が 0 のまま、停止しない |
 | Server を止めて、また起動する | 待ちに戻り、起動すると呼び出しが再開する |
+
+実機での確認結果（2026-12-08、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp、`demo_nodes_cpp add_two_ints_server`）:
+
+| 項目 | 結果 |
+|---|---|
+| Server を起動する前 | `service not available, waiting again...`（4 分以上続けても停止しない） |
+| 繰り返し | 573 回の呼び出しがすべて成功（`ng 0`） |
+| Server の停止と再起動（7 回以上） | 停止を検出し、起動すると呼び出しが再開 |
+| zenoh 用ヒープの使用量（診断版で測定） | 呼び出し中は一定。再起動をはさんで約 9.3〜10.1 KB の範囲で、増え続けない |
+
+実機で見つけて直した不具合: はじめは、Server の有無を毎回 `z_liveliness_get` で問い合わせていた。Server がいるときは 1 回ごとに zenoh 用ヒープが 408 バイト増え、約 300 回の呼び出しで使い切って `abort()` した。今は、Client を作るときに `z_liveliness_declare_subscriber` を 1 回登録して、Server の出入りを通知で受け取る。**このリポジトリの zenoh-pico では、`z_liveliness_get` を繰り返し呼ばないこと。**
 
 ## Action Server（#17）
 
