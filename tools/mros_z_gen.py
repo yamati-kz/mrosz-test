@@ -10,6 +10,9 @@ mros-z のメッセージ型の生成 (#msg-types, #10)
   （default 値と定数は含めない。json.dumps は既定の区切りのまま）
   確認済み: std_msgs/msg/String が ROS 2 の値 (RIHS01_df668c74...) と一致する。
 
+.action（actions/<pkg>/action/<Name>.action、#17）からは、include/<pkg>/action/<snake_name>.hpp を生成する。
+Goal / Result / Feedback の構造体と、SendGoal / GetResult / FeedbackMessage の型名と型ハッシュが入る。
+
 対応する .msg の記法:
   プリミティブ全種（int8〜uint64、float32/64、bool、byte、char、string）
   string<=N、T[N]、T[]、T[<=N]、他の型の入れ子（pkg/Name、同じパッケージ内は Name、Header）
@@ -161,17 +164,18 @@ def load_msgs(extra_dirs):
 class Srv:
     """.srv（Request と Response を '---' で区切ったもの）。型ハッシュは ROS 2 の Service の記述から計算する"""
 
-    def __init__(self, pkg, name, text):
+    def __init__(self, pkg, name, text, kind="srv"):
         self.pkg, self.name = pkg, name
+        self.kind = kind  # "srv"、または .action の SendGoal / GetResult（"action"）
         parts = re.split(r"^---[ \t]*$", text, flags=re.M)
         if len(parts) != 2:
             sys.exit(f"{pkg}/srv/{name}.srv: '---' の行は、ちょうど 1 つ必要です")
-        self.request = Msg(pkg, f"{name}_Request", parts[0], "srv")
-        self.response = Msg(pkg, f"{name}_Response", parts[1], "srv")
+        self.request = Msg(pkg, f"{name}_Request", parts[0], kind)
+        self.response = Msg(pkg, f"{name}_Response", parts[1], kind)
 
     @property
     def full(self):
-        return f"{self.pkg}/srv/{self.name}"
+        return f"{self.pkg}/{self.kind}/{self.name}"
 
 
 def load_srvs(extra_dirs):
@@ -193,12 +197,52 @@ def load_srvs(extra_dirs):
     return srvs, local
 
 
+class Action:
+    """.action（Goal、Result、Feedback を '---' で区切ったもの）"""
+
+    def __init__(self, pkg, name, text):
+        self.pkg, self.name = pkg, name
+        parts = re.split(r"^---[ \t]*$", text, flags=re.M)
+        if len(parts) != 3:
+            sys.exit(f"{pkg}/action/{name}.action: '---' の行は、ちょうど 2 つ必要です")
+        self.goal = Msg(pkg, f"{name}_Goal", parts[0], "action")
+        self.result = Msg(pkg, f"{name}_Result", parts[1], "action")
+        self.feedback = Msg(pkg, f"{name}_Feedback", parts[2], "action")
+
+    @property
+    def full(self):
+        return f"{self.pkg}/action/{self.name}"
+
+    @property
+    def parts(self):
+        return (self.goal, self.result, self.feedback)
+
+
+def load_actions(extra_dirs):
+    """(全 Action の辞書, actions/ にある Action の集合)。<DIR>/<pkg>/action/<Name>.action を探す"""
+    default = os.path.join(ROOT, "actions")
+    roots = [os.path.abspath(d) for d in extra_dirs] + [default]
+    actions, local = {}, set()
+    for root in roots:
+        for path in sorted(glob.glob(os.path.join(root, "*", "action", "*.action"))):
+            pkg = os.path.basename(os.path.dirname(os.path.dirname(path)))
+            name = os.path.basename(path)[:-len(".action")]
+            key = f"{pkg}/action/{name}"
+            if root == default:
+                local.add(key)
+            if key in actions:
+                continue
+            with open(path, encoding="utf-8") as fp:
+                actions[key] = Action(pkg, name, fp.read())
+    return actions, local
+
+
 def normalize(t):
     """'sensor_msgs/Imu' / 'sensor_msgs/msg/Imu' -> 'sensor_msgs/msg/Imu'"""
     p = t.strip("/").split("/")
     if len(p) == 2:
         return f"{p[0]}/msg/{p[1]}"
-    if len(p) == 3 and p[1] in ("msg", "srv"):
+    if len(p) == 3 and p[1] in ("msg", "srv", "action"):
         return "/".join(p)
     sys.exit(f"型の指定が正しくありません: '{t}'（例: sensor_msgs/msg/Imu、example_interfaces/srv/AddTwoInts）")
 
@@ -209,6 +253,8 @@ def resolve(msgs, owner, base):
         return None
     if base in UNSUPPORTED:
         sys.exit(f"{owner.full}: '{base}' には対応していません")
+    if base.count("/") == 2 and base in msgs:
+        return base  # .action から作る型の中の 'pkg/action/Name_Goal' など
     if "/" in base:
         pkg, name = base.split("/", 1)
         full = f"{pkg}/msg/{name}"
@@ -442,6 +488,75 @@ def generate_srv(msgs, srv):
     return "\n".join(out)
 
 
+def action_hashes(msgs, act):
+    """
+    rosidl が .action から作る型（SendGoal、GetResult、FeedbackMessage）の型ハッシュ。
+    メンバの構成は、rosidl_parser/definition.py の Action と同じ。
+    """
+    known = dict(msgs)
+    for part in act.parts:
+        if not part.fields:
+            sys.exit(f"{act.full}: 中身が空の Goal / Result / Feedback には対応していません")
+        known[part.full] = part
+
+    uuid = "unique_identifier_msgs/UUID goal_id\n"
+
+    def service(suffix, request, response):
+        srv = Srv(act.pkg, f"{act.name}_{suffix}", f"{request}---\n{response}", "action")
+        return service_hash(known, srv)
+
+    feedback = Msg(act.pkg, f"{act.name}_FeedbackMessage",
+                   uuid + f"{act.feedback.full} feedback\n", "action")
+    return {
+        "SendGoal": service("SendGoal", uuid + f"{act.goal.full} goal\n",
+                            "bool accepted\nbuiltin_interfaces/Time stamp\n"),
+        "GetResult": service("GetResult", uuid, f"int8 status\n{act.result.full} result\n"),
+        "FeedbackMessage": type_hash(known, feedback),
+    }
+
+
+def generate_action(msgs, act):
+    pkg, name = act.pkg, act.name
+    guard = f"{pkg}_ACTION_{snake(name)}_HPP_".upper()
+    full_cpp = f"{pkg}::action::{name}"
+    hashes = action_hashes(msgs, act)
+    labels = ("Goal", "Result", "Feedback")
+    out = [f"// 自動生成: tools/mros_z_gen.py（actions/{pkg}/action/{name}.action）。手で編集しない",
+           f"#ifndef {guard}", f"#define {guard}", ""] + include_lines(msgs, list(act.parts)) + [
+           "", f"namespace {pkg} {{", "namespace action {", "", f"struct {name} {{"]
+    for part, label in zip(act.parts, labels):
+        out += struct_lines(msgs, part, label, "\t")
+    out += ["};", "", "} // namespace action", f"}} // namespace {pkg}", "", "namespace mros_z {", "",
+            "template <>", f"struct ActionInfo<{full_cpp}> {{"]
+    for suffix, key in (("SendGoal", "send_goal"), ("GetResult", "get_result"),
+                        ("FeedbackMessage", "feedback")):
+        out += [f'\tstatic constexpr const char *{key}_type_name = "{pkg}::action::dds_::{name}_{suffix}_";',
+                f'\tstatic constexpr const char *{key}_type_hash = "{hashes[suffix]}";']
+    out += ["};", "", "namespace cdr {", ""]
+    for part, label in zip(act.parts, labels):
+        out += codec_lines(msgs, part, f"{full_cpp}::{label}") + [""]
+    out += ["} // namespace cdr", "} // namespace mros_z", "", f"#endif /* {guard} */", ""]
+    return "\n".join(out)
+
+
+def verify_ros_action(msgs, targets, share):
+    bad = 0
+    for full, act in sorted(targets.items()):
+        path = os.path.join(share, act.pkg, "action", f"{act.name}.json")
+        if not os.path.exists(path):
+            print(f"SKIP  {full}: {path} がありません")
+            continue
+        with open(path, encoding="utf-8") as fp:
+            ros = {h["type_name"]: h["hash_string"] for h in json.load(fp)["type_hashes"]}
+        for suffix, mine in action_hashes(msgs, act).items():
+            theirs = ros.get(f"{full}_{suffix}")
+            ok = mine == theirs
+            bad += 0 if ok else 1
+            print(f"{'OK  ' if ok else 'NG  '}  {full}_{suffix}: {mine}"
+                  + ("" if ok else f"  (ROS 2: {theirs})"))
+    return bad
+
+
 def verify_ros(msgs, targets, share):
     bad = 0
     for full, m in sorted(targets.items()):
@@ -487,6 +602,7 @@ def main():
         ap.error("--msgs-dir を使うときは、--only で生成する型を指定してください")
     msgs, local = load_msgs(args.msgs_dir)
     srvs, srv_local = load_srvs(args.msgs_dir)
+    actions, action_local = load_actions(args.msgs_dir)
     only = [normalize(t) for t in args.only]
     if args.only:
         targets = closure(msgs, [t for t in only if "/msg/" in t])
@@ -496,23 +612,35 @@ def main():
                 if t not in srvs:
                     sys.exit(f"型 '{t}' の .srv が見つかりません（--msgs-dir で探す場所を足せます）")
                 srv_targets[t] = srvs[t]
-        # Service が参照する型も生成する
-        for srv in srv_targets.values():
-            for part in (srv.request, srv.response):
-                for k, v in closure(msgs, [resolve(msgs, part, f.base) for f in part.fields
-                                           if resolve(msgs, part, f.base)]).items():
-                    targets.setdefault(k, v)
+        action_targets = {}
+        for t in only:
+            if "/action/" in t:
+                if t not in actions:
+                    sys.exit(f"型 '{t}' の .action が見つかりません（--msgs-dir で探す場所を足せます）")
+                action_targets[t] = actions[t]
+        # Service と Action が参照する型も生成する
+        used = [p for srv in srv_targets.values() for p in (srv.request, srv.response)]
+        used += [p for act in action_targets.values() for p in act.parts]
+        for part in used:
+            for k, v in closure(msgs, [resolve(msgs, part, f.base) for f in part.fields
+                                       if resolve(msgs, part, f.base)]).items():
+                targets.setdefault(k, v)
     else:
         targets = {k: msgs[k] for k in sorted(local)}
         srv_targets = {k: srvs[k] for k in sorted(srv_local)}
+        action_targets = {k: actions[k] for k in sorted(action_local)}
     if args.verify_ros:
         bad = verify_ros(msgs, targets, args.verify_ros) + verify_ros_srv(msgs, srv_targets, args.verify_ros)
+        bad += verify_ros_action(msgs, action_targets, args.verify_ros)
         sys.exit(1 if bad else 0)
     diff = 0
     items = [(m, "msg", m.pkg, m.name, lambda m=m: generate(msgs, m), lambda m=m: type_hash(msgs, m))
              for _, m in sorted(targets.items())]
     items += [(v, "srv", v.pkg, v.name, lambda v=v: generate_srv(msgs, v), lambda v=v: service_hash(msgs, v))
               for _, v in sorted(srv_targets.items())]
+    items += [(v, "action", v.pkg, v.name, lambda v=v: generate_action(msgs, v),
+               lambda v=v: " ".join(action_hashes(msgs, v).values()))
+              for _, v in sorted(action_targets.items())]
     for _, kind, pkg, name, gen, hsh in items:
         path = os.path.join(args.out, pkg, kind, snake(name) + ".hpp")
         text = gen()

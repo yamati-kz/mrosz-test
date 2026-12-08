@@ -505,3 +505,44 @@ ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソ�
 
 - 確認後に、`feature/msg-types` を `main` に反映する
 - 周期が約 1% 速い件は、#20 で扱う
+
+## Action Server（#17）
+
+**状態: 実装中。PC 上のテストは合格、実機と ROS 2 での確認は未実施。**
+
+`example_interfaces/action/Fibonacci` の Action Server に対応する（Goal → Feedback → Result）。使い方は `include/rclcpp_action/rclcpp_action.hpp` と `workspace/action_fibonacci_cpp` を参照。
+
+制限:
+
+- Cancel は未対応（`cancel_goal` には `ERROR_REJECTED` を返す）
+- Action Client は未対応
+- ROS 2 公式の `minimal_action_server` の無修正ビルドは未対応（`std::thread` と `rclcpp::Rate` を使うため）
+- `ServerGoalHandle` は、spin のスレッドから使う
+- `status` の QoS は TRANSIENT_LOCAL ではない
+
+確認の手順:
+
+```bash
+# 型ハッシュの照合（ROS 2 の PC で。全部 OK になること）
+python3 tools/mros_z_gen.py --verify-ros /opt/ros/jazzy/share
+
+# ビルドと書き込み
+west build -p always -b nucleo_h743zi mros-z/workspace/action_fibonacci_cpp -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+
+# ROS 2 側
+source /opt/ros/jazzy/setup.bash
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 action list -t
+ros2 action info /fibonacci
+ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 5}" --feedback
+```
+
+| 試験 | 合格の目安 |
+|---|---|
+| 発見 | `ros2 action info /fibonacci` に Action server が 1 つ出る |
+| 正常系 | Feedback が順に届き、結果が `[0, 1, 1, 2, 3, 5]`、`SUCCEEDED` |
+| 長い Goal（`order: 30`） | 10 秒を超えても Result が返る |
+| 実行中に 2 個目の Goal | 拒否され、1 個目は続く |
+| 繰り返し（100 回以上） | `abort()` や停止がなく、Request の枠が枯れない（#26 も参照） |
