@@ -33,6 +33,12 @@ mros-z/
 
 前提: Zephyr SDK（Arm 用ツールチェイン）、west、Python venv は導入済みとする。
 
+`west` を使う前に、新しい端末を開くたびに venv を有効にする（venv を `~/zephyrproject/.venv` に作った場合。場所が違うときは読み替える）。
+
+```bash
+source ~/zephyrproject/.venv/bin/activate
+```
+
 ```bash
 # 1. ワークスペースを作る（Zephyr と zenoh-pico が一緒に取得される）
 mkdir ~/mros-z_ws && cd ~/mros-z_ws
@@ -144,7 +150,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 
 | 症状 | 対処 |
 |---|---|
-| `Command 'west' not found` | Zephyr の venv を有効にする |
+| `Command 'west' not found` | Zephyr の venv を有効にする（`source ~/zephyrproject/.venv/bin/activate`） |
 | `STM32_Programmer_CLI not found` | `west flash -r openocd` |
 | openocd で `read_memory ... failed` | 表示されても `wrote ... bytes` と起動ログが出れば書き込めている |
 | `net_dhcpv4_start` の incompatible pointer type | `net_if.h` を `dhcpv4.h` より先に include する（修正済み） |
