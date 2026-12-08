@@ -688,3 +688,41 @@ ros2 run examples_rclcpp_minimal_action_server action_server_member_functions
 注: Server を Ctrl+C で止めると、orin 側に `std::runtime_error` が出た。公式サンプルが実行用のスレッドを残したまま終了するためと考えられる。
 
 未確認（#29 のコメントを参照）: 時間切れを既定の 10 秒のままにした場合の失敗、何分もかかる Goal。
+
+## 公式の Action Server を無修正でビルドする（#30）
+
+ROS 2 公式の `minimal_action_server`（ros2/examples の jazzy）を、ソースを変えずにビルドする。
+
+| サンプル | 公式のソース |
+|---|---|
+| `workspace/ros2_action_server` | `member_functions.cpp` |
+| `workspace/ros2_action_server_not_composable` | `not_composable.cpp` |
+
+**状態: ビルドのみ確認（CI）。実機では未確認。**
+
+- Zephyr SDK のツールチェーンには `std::thread` がないので、固定のワーカースレッドで用意した（`CONFIG_MROS_Z_THREADS=y`。`CONFIG_TIMESLICING=n` が必要）
+- 同時に実行できる Goal は `CONFIG_MROS_Z_MAX_THREADS`（既定 2）個まで。超えた分は受理されるが、空くまで始まらない
+- このツールチェーンの `std::shared_ptr` は参照カウントがスレッド安全ではないため、スレッドは spin と同じ優先度で、時分割しない。`sleep` などで待たない処理をスレッドで行うと、spin が止まる
+- ノード名は `CONFIG_MROS_Z_NODE_NAME` に置き換わる（起動時に警告が出る）
+
+### 実機での確認手順
+
+```bash
+# 公式サンプルを取得する（取得済みなら不要。ビルド用 PC）
+git clone -b jazzy https://github.com/ros2/examples ~/ros2_examples
+
+west build -b nucleo_h743zi -p always mros-z/workspace/ros2_action_server -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+
+# ROS 2 側（rmw_zenohd を起動した状態で。公式の Action Server は止めておく）
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 10}" --feedback
+```
+
+| 確認 | 期待する結果 |
+|---|---|
+| Goal を送る | feedback が 1 秒ごとに出て、`SUCCEEDED` |
+| 実行中に別の端末から `ros2 service call /fibonacci/_action/cancel_goal action_msgs/srv/CancelGoal "{}"` | `CANCELED` |
+| 2 つの端末から同時に Goal を送る | 2 つとも feedback が出て、`SUCCEEDED` |
+| 続けて 10 回以上送る | 毎回 `SUCCEEDED`（スレッドが使い回される） |
