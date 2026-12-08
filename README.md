@@ -556,8 +556,8 @@ ros2 run demo_nodes_cpp add_two_ints_server
 | 試験 | 合格の目安 |
 |---|---|
 | Server を起動する前 | マイコンに `service not available, waiting again...` が出続ける |
-| 正常系 | orin に `Incoming request`、マイコンに `2 + 3 = 5 (ok 1, ng 0)` が出る |
-| 繰り返し（100 回以上） | `ng` が 0 のまま、停止しない |
+| 正常系 | orin に `Incoming request`、マイコンに `2 + 3 = 5` が出る |
+| 繰り返し（100 回以上） | `call failed` が出ず、停止しない |
 | Server を止めて、また起動する | 待ちに戻り、起動すると呼び出しが再開する |
 
 実機での確認結果（2026-12-08、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp、`demo_nodes_cpp add_two_ints_server`）:
@@ -565,7 +565,7 @@ ros2 run demo_nodes_cpp add_two_ints_server
 | 項目 | 結果 |
 |---|---|
 | Server を起動する前 | `service not available, waiting again...`（4 分以上続けても停止しない） |
-| 繰り返し | 573 回の呼び出しがすべて成功（`ng 0`） |
+| 繰り返し | 573 回の呼び出しがすべて成功（失敗 0 回、診断版で測定） |
 | Server の停止と再起動（7 回以上） | 停止を検出し、起動すると呼び出しが再開 |
 | zenoh 用ヒープの使用量（診断版で測定） | 呼び出し中は一定。再起動をはさんで約 9.3〜10.1 KB の範囲で、増え続けない |
 

@@ -1,6 +1,6 @@
 /*
  * client_add_two_ints_cpp: rclcpp 互換 API で、example_interfaces/srv/AddTwoInts の
- * Service を呼び出す。1 秒ごとに呼び出し、成功と失敗の回数を表示する。
+ * Service を呼び出す。1 秒ごとに呼び出し、結果を表示する。
  *
  * orin 側: ros2 run demo_nodes_cpp add_two_ints_server
  */
@@ -39,8 +39,6 @@ int main(void)
 	}
 
 	long long a = 2;
-	unsigned int ok = 0;
-	unsigned int ng = 0;
 
 	while (rclcpp::ok()) {
 		while (!client->wait_for_service(1s)) {
@@ -60,13 +58,10 @@ int main(void)
 		if (rclcpp::spin_until_future_complete(node, result, 5s) ==
 			    rclcpp::FutureReturnCode::SUCCESS &&
 		    result.get()->sum == a + 3) {
-			ok++;
-			printk("[INFO] [mros_z_node]: %lld + 3 = %lld (ok %u, ng %u)\n", a,
-			       static_cast<long long>(result.get()->sum), ok, ng);
+			printk("[INFO] [mros_z_node]: %lld + 3 = %lld\n", a,
+			       static_cast<long long>(result.get()->sum));
 		} else {
-			ng++;
-			printk("[ERROR] [mros_z_node]: call failed: %lld + 3 (ok %u, ng %u)\n", a, ok,
-			       ng);
+			printk("[ERROR] [mros_z_node]: call failed: %lld + 3\n", a);
 		}
 		a++;
 		k_sleep(K_SECONDS(1));
