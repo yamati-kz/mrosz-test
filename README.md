@@ -514,7 +514,7 @@ ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソ�
 
 ## Action Server（#17）
 
-**状態: Goal → Feedback → Result は、Nucleo-H743ZI2 の実機で確認済み（2026-12-08）。Cancel は実装済みで、実機では未確認。**
+**状態: Goal → Feedback → Result と Cancel を、Nucleo-H743ZI2 の実機で確認済み（2026-12-08）。**
 
 `example_interfaces/action/Fibonacci` の Action Server に対応する（Goal → Feedback → Result、Cancel）。使い方は `include/rclcpp_action/rclcpp_action.hpp` と `workspace/action_fibonacci_cpp` を参照。
 
@@ -563,8 +563,13 @@ ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 5}
 | 長い Goal（`order: 30`） | Feedback 29 回、約 30 秒後に結果（最後の値 832040）を受信、`SUCCEEDED` |
 | 実行中に 2 個目の Goal | 2 個目は `Goal was rejected.`、1 個目はマイコン側で完了 |
 | 繰り返し（`order: 2` を 100 回） | 100 回すべて `SUCCEEDED` |
+| Cancel（`cancel_goal` のサービス呼び出し、`order: 30`） | `return_code=0`、`goals_canceling` に実行中の Goal の ID が 1 件。途中までの結果（最後の値 89）と `CANCELED` |
+| Cancel の後の Goal（`order: 5`） | `SUCCEEDED` |
+| Cancel（`ros2 action send_goal` の実行中に Ctrl+C、`order: 30`） | マイコン側は `cancel accepted` → `goal canceled`。orin 側のコマンドは例外で終了した（下の注） |
 
-Cancel の確認の手順（実機では未実施）:
+注: Ctrl+C の試験では、orin に `Canceling goal...` の後、zenoh の警告（`unknown Query`）と `Executor is already spinning` が出て、`Goal canceled.` は表示されなかった。`ros2action` の `send_goal.py` は、結果待ちの `spin_until_future_complete` の途中でシグナルハンドラからもう一度同じ関数を呼ぶため、これが原因と考えられる（公式の Action Server との比較はしていない）。
+
+Cancel の確認の手順:
 
 ```bash
 # 端末 1
