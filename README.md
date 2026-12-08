@@ -88,6 +88,16 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ビルド用 PC | Ubuntu（x86） |
 | ROS 2 側 | Jetson Orin（ARM）、ROS 2 Jazzy |
 
+Zenoh 関連のバージョン（2026-12-08 時点）:
+
+| 側 | 項目 | バージョン |
+|---|---|---|
+| マイコン | zenoh-pico | 1.8.0（コミット `1193d97`） |
+| ROS 2（orin、arm64） | `ros-jazzy-rmw-zenoh-cpp`（ルータ `rmw_zenohd` を含む） | `0.2.13-1noble.20261105.104459` |
+| ROS 2（orin、arm64） | `ros-jazzy-zenoh-cpp-vendor` | `0.2.13-1noble.20261104.160025` |
+
+ROS 2 側は `apt list --installed 2>/dev/null | grep -i zenoh` で確認する。
+
 このリポジトリ（テスト用）から取得する場合は、`west init` の URL を次に置き換える。
 
 ```bash
