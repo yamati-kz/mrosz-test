@@ -50,6 +50,8 @@ jobs:
           - executor_cpp
           - ros2_talker
           - ros2_listener
+          - ros2_action_server
+          - ros2_action_server_not_composable
     steps:
       # west.yml の self.path が mros-z なので、この名前のディレクトリへ取得する
       - name: Checkout mros-z
@@ -57,7 +59,7 @@ jobs:
         with:
           path: mros-z
 
-      # ros2_talker / ros2_listener がソースを直接参照する、ROS 2 公式サンプル
+      # ros2_* のサンプルがソースを直接参照する、ROS 2 公式サンプル
       - name: Checkout ros2/examples (jazzy)
         if: startsWith(matrix.sample, 'ros2_')
         uses: actions/checkout@v4

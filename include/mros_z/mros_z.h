@@ -62,6 +62,12 @@ mros_z_subscription_t *mros_z_create_subscription_raw(const char *topic, const c
 						      const char *type_hash, mros_z_raw_cb_t cb,
 						      void *user_data);
 
+/**
+ * fn(arg) を、固定のワーカースレッドで実行する（CONFIG_MROS_Z_THREADS。std::thread が使う、#30）。
+ * 空きがなければ、空くまで待たせる。0 なら成功、待ちの列も一杯なら -EBUSY。
+ */
+int mros_z_thread_submit(void (*fn)(void *arg), void *arg);
+
 /*
  * Service Server (#11)
  * ROS 2 の Service を、zenoh の queryable として提供する（rmw_zenoh 互換）。

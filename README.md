@@ -688,3 +688,60 @@ ros2 run examples_rclcpp_minimal_action_server action_server_member_functions
 注: Server を Ctrl+C で止めると、orin 側に `std::runtime_error` が出た。公式サンプルが実行用のスレッドを残したまま終了するためと考えられる。
 
 未確認（#29 のコメントを参照）: 時間切れを既定の 10 秒のままにした場合の失敗、何分もかかる Goal。
+
+## 公式の Action Server を無修正でビルドする（#30）
+
+ROS 2 公式の `minimal_action_server`（ros2/examples の jazzy）を、ソースを変えずにビルドする。
+
+| サンプル | 公式のソース |
+|---|---|
+| `workspace/ros2_action_server` | `member_functions.cpp` |
+| `workspace/ros2_action_server_not_composable` | `not_composable.cpp` |
+
+**状態: `ros2_action_server` は実機（NUCLEO-H743ZI2）で確認済み。`ros2_action_server_not_composable` はビルドのみ確認（CI）。**
+
+- Zephyr SDK のツールチェーンには `std::thread` がないので、固定のワーカースレッドで用意した（`CONFIG_MROS_Z_THREADS=y`。`CONFIG_TIMESLICING=n` が必要）
+- 同時に実行できる Goal は `CONFIG_MROS_Z_MAX_THREADS`（既定 2）個まで。超えた分は受理されるが、空くまで始まらない
+- このツールチェーンの `std::shared_ptr` は参照カウントがスレッド安全ではないため、スレッドは spin と同じ優先度で、時分割しない。`sleep` などで待たない処理をスレッドで行うと、spin が止まる
+- ノード名は `CONFIG_MROS_Z_NODE_NAME` に置き換わる（起動時に警告が出る）
+
+### 実機での確認手順
+
+```bash
+# 公式サンプルを取得する（取得済みなら不要。ビルド用 PC）
+git clone -b jazzy https://github.com/ros2/examples ~/ros2_examples
+
+west build -b nucleo_h743zi -p always mros-z/workspace/ros2_action_server -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+
+# ROS 2 側（rmw_zenohd を起動した状態で。公式の Action Server は止めておく）
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 10}" --feedback
+```
+
+| 確認 | 期待する結果 |
+|---|---|
+| Goal を送る | feedback が 1 秒ごとに出て、`SUCCEEDED` |
+| 実行中に別の端末から `ros2 service call /fibonacci/_action/cancel_goal action_msgs/srv/CancelGoal "{}"` | `CANCELED` |
+| 2 つの端末から同時に Goal を送る | 2 つとも feedback が出て、`SUCCEEDED` |
+| 続けて 10 回以上送る | 毎回 `SUCCEEDED`（スレッドが使い回される） |
+
+### 同時実行で見つかった publish の取りこぼし（#30）
+
+- 症状: 2つの Goal を同時に実行すると、マイコンに `[WARN] [mros_z]: action publish failed: -5` が出た
+- 原因: zenoh-pico の publish は、既定（`Z_CONGESTION_CONTROL_DROP`）では、別のスレッドが送信中だと待たずに捨てる
+- 対応: mros-z の publisher を `Z_CONGESTION_CONTROL_BLOCK` にして、送信を待つ。Action だけでなく、全ての publisher が対象
+- 注意: ネットワークが詰まると、`publish` は送信できるまで戻らない
+
+### 実機での確認結果（2026-12-08、`ros2_action_server`）
+
+| 確認 | 結果 |
+|---|---|
+| `order: 10` / `order: 20` | `SUCCEEDED` |
+| 実行中の Cancel | `return_code=0`、途中までの数列を返して `CANCELED` |
+| 2つの Goal の同時実行（`order: 20` と `15`）を5回 | 全て `SUCCEEDED`。Feedback は 19 件と 14 件で欠けなし（上記の修正後） |
+| `order: 5` を連続50回 | 全て `SUCCEEDED`、Feedback の欠けなし |
+| 既存の `action_fibonacci_cpp`（成功と Cancel） | 変わらず動作 |
+
+- 未解決: 最初の `send_goal` が `Goal accepted` にならず止まることが1回あった（再送で成功）。#17 の確認でも1回あった。書き込み直後に送る再現確認では起きず、原因は分かっていない

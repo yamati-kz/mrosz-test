@@ -24,6 +24,9 @@
 
 namespace rclcpp {
 
+/* rclcpp::NodeOptions との互換のために置く（今は設定項目なし） */
+class NodeOptions {};
+
 class Node : public std::enable_shared_from_this<Node> {
 public:
 	using SharedPtr = std::shared_ptr<Node>;
@@ -32,8 +35,10 @@ public:
 	 * ノード名は今は CONFIG_MROS_Z_NODE_NAME で固定される。
 	 * 違う名前を渡したときは、その旨を警告する（名前の指定は別 Issue で対応）。
 	 */
-	explicit Node(const std::string &node_name) : name_(node_name)
+	explicit Node(const std::string &node_name, const NodeOptions &options = NodeOptions())
+		: name_(node_name)
 	{
+		(void)options;
 		if (name_ != CONFIG_MROS_Z_NODE_NAME) {
 			printk("[WARN] [mros_z]: node name '%s' is ignored; using '%s' "
 			       "(CONFIG_MROS_Z_NODE_NAME)\n",
@@ -49,6 +54,12 @@ public:
 	}
 
 	const char *get_name() const { return name_.c_str(); }
+
+	/* rclcpp では別々の interface を返す。mros-z では、どれもノード自身 */
+	Node *get_node_base_interface() { return this; }
+	Node *get_node_clock_interface() { return this; }
+	Node *get_node_logging_interface() { return this; }
+	Node *get_node_waitables_interface() { return this; }
 
 	Logger get_logger() const { return Logger(name_); }
 
