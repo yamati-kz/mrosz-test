@@ -46,6 +46,7 @@ jobs:
           - service_add_two_ints_cpp
           - client_add_two_ints_cpp
           - action_fibonacci_cpp
+          - action_client_fibonacci_cpp
           - executor_cpp
           - ros2_talker
           - ros2_listener
