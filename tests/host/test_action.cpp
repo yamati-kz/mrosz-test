@@ -36,6 +36,7 @@ static std::map<std::string, FakeService> g_services;
 static std::map<std::string, mros_z_publisher> g_pubs;
 static std::map<int, Bytes> g_responses;
 static std::vector<int> g_released;
+static bool g_accept_cancel = true;
 
 extern "C" {
 int mros_z_init(const char *) { return 0; }
@@ -116,6 +117,34 @@ static ResultResponse decode_result(const Bytes &b)
 	return res;
 }
 
+using Cancel = action_msgs::srv::CancelGoal;
+
+/* uuid_n が 0 なら ID 指定なし。時刻は秒 */
+static Cancel::Response call_cancel(const std::shared_ptr<rclcpp::Node> &node, int handle_id,
+				    uint8_t uuid_n, int32_t sec)
+{
+	static std::vector<std::unique_ptr<mros_z_request>> handles;
+	Cancel::Request req;
+	mros_z::cdr::Writer w;
+
+	if (uuid_n != 0) {
+		req.goal_info.goal_id.uuid = uuid(uuid_n);
+	}
+	req.goal_info.stamp.sec = sec;
+	mros_z::cdr::Codec<Cancel::Request>::write(w, req);
+	handles.push_back(std::make_unique<mros_z_request>(mros_z_request{handle_id}));
+	deliver("fibonacci/_action/cancel_goal", *handles.back(),
+		Bytes(w.data(), w.data() + w.size()));
+	rclcpp::spin_some(node);
+
+	Cancel::Response res;
+	const Bytes &b = g_responses.at(handle_id);
+	mros_z::cdr::Reader r(b.data(), b.size());
+
+	assert(r.ok() && mros_z::cdr::Codec<Cancel::Response>::read(r, res));
+	return res;
+}
+
 int main()
 {
 	rclcpp::init(0, nullptr);
@@ -128,7 +157,8 @@ int main()
 					    : rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
 		},
 		[](const std::shared_ptr<GoalHandle>) {
-			return rclcpp_action::CancelResponse::ACCEPT;
+			return g_accept_cancel ? rclcpp_action::CancelResponse::ACCEPT
+					       : rclcpp_action::CancelResponse::REJECT;
 		},
 		[&](const std::shared_ptr<GoalHandle> h) { accepted.push_back(h); });
 
@@ -213,12 +243,12 @@ int main()
 	assert(g_responses.at(5)[4] == 0 && g_responses.at(6)[4] == 0);
 	assert(accepted.size() == 1);
 
-	/* Cancel は未対応: ERROR_REJECTED (1) と、空の一覧 */
-	mros_z_request cancel{7};
-	deliver("fibonacci/_action/cancel_goal", cancel, Bytes{0, 1, 0, 0});
-	rclcpp::spin_some(node);
-	const Bytes rej = {0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0};
-	assert(g_responses.at(7) == rej);
+	/* 完了済みの Goal の Cancel は GOAL_TERMINATED、知らない ID は UNKNOWN_GOAL_ID */
+	assert(call_cancel(node, 40, 1, 0).return_code == Cancel::Response::ERROR_GOAL_TERMINATED);
+	assert(call_cancel(node, 41, 9, 0).return_code == Cancel::Response::ERROR_UNKNOWN_GOAL_ID);
+	/* 対象がないときの「すべて Cancel」は ERROR_NONE と空の一覧 */
+	auto none = call_cancel(node, 42, 0, 0);
+	assert(none.return_code == Cancel::Response::ERROR_NONE && none.goals_canceling.empty());
 
 	/* Goal の枠（4）: 実行中が埋まったら断る。完了済みは捨てて受ける */
 	std::vector<mros_z_request> many(5);
@@ -242,6 +272,42 @@ int main()
 	accepted[1]->abort(result);
 	assert(decode_result(g_responses.at(20)).status == Status::STATUS_ABORTED);
 	assert(decode_result(g_responses.at(21)).status == Status::STATUS_ABORTED);
+
+	/* handle_cancel が断ったら ERROR_REJECTED で、状態は変わらない */
+	g_accept_cancel = false;
+	auto refused = call_cancel(node, 50, 12, 0);
+	assert(refused.return_code == Cancel::Response::ERROR_REJECTED);
+	assert(refused.goals_canceling.empty() && accepted[3]->is_executing());
+
+	/* ID 指定の Cancel: CANCELING になり、canceled() で get_result に CANCELED を返す */
+	g_accept_cancel = true;
+	auto target = accepted[2]; /* uuid(11)。accepted[1] の uuid(10) は abort 済み */
+	assert(target->get_goal_id() == uuid(11) && target->is_executing());
+	mros_z_request waiting{51};
+	deliver("fibonacci/_action/get_result", waiting, request(11, nullptr));
+	rclcpp::spin_some(node);
+	const std::size_t status_before = status.sent.size();
+	auto one = call_cancel(node, 52, 11, 0);
+	assert(one.return_code == Cancel::Response::ERROR_NONE);
+	assert(one.goals_canceling.size() == 1 && one.goals_canceling[0].goal_id.uuid == uuid(11));
+	assert(target->is_canceling() && target->is_active() && !target->is_executing());
+	assert(status.sent.size() == status_before + 1);
+	assert(g_responses.count(51) == 0);
+	/* Cancel 中の Goal を重ねて Cancel すると GOAL_TERMINATED（rcl_action と同じ） */
+	assert(call_cancel(node, 53, 11, 0).return_code == Cancel::Response::ERROR_GOAL_TERMINATED);
+	const std::size_t feedback_before = feedback.sent.size();
+	target->publish_feedback(fb);
+	assert(feedback.sent.size() == feedback_before + 1);
+	target->canceled(result);
+	assert(decode_result(g_responses.at(51)).status == Status::STATUS_CANCELED);
+
+	/* 時刻指定: 指定の時刻より後に受理した Goal は対象にしない */
+	auto early = call_cancel(node, 54, 0, 1);
+	assert(early.return_code == Cancel::Response::ERROR_NONE && early.goals_canceling.empty());
+
+	/* すべて Cancel: 実行中の 2 つ（uuid 12、13）が対象 */
+	auto all = call_cancel(node, 55, 0, 0);
+	assert(all.return_code == Cancel::Response::ERROR_NONE && all.goals_canceling.size() == 2);
 
 	/* 壊れた Request は、返信せずに解放する */
 	g_released.clear();

@@ -2,10 +2,11 @@
  * action_fibonacci_cpp: example_interfaces/action/Fibonacci の Action Server (#17)
  *
  * 計算はタイマで 1 秒に 1 項ずつ進める（spin を止めない）。同時に受ける Goal は 1 つ。
- * Cancel は未対応。
+ * Cancel は受け付けて、次のタイマ（1 秒以内）で CANCELED にする。
  *
  * orin 側:
  *   ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 5}" --feedback
+ *   ros2 service call /fibonacci/_action/cancel_goal action_msgs/srv/CancelGoal "{}"   # すべて Cancel
  */
 #include <chrono>
 #include <functional>
@@ -41,8 +42,9 @@ public:
 					    static_cast<int>(goal->order));
 				return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
 			},
-			[](const std::shared_ptr<GoalHandle>) {
-				return rclcpp_action::CancelResponse::REJECT;
+			[this](const std::shared_ptr<GoalHandle>) {
+				RCLCPP_INFO(get_logger(), "cancel accepted");
+				return rclcpp_action::CancelResponse::ACCEPT;
 			},
 			[this](const std::shared_ptr<GoalHandle> goal_handle) {
 				goal_handle_ = goal_handle;
@@ -63,6 +65,17 @@ private:
 		}
 
 		auto &seq = feedback_->sequence;
+
+		if (goal_handle_->is_canceling()) {
+			auto result = std::make_shared<Fibonacci::Result>();
+
+			/* 途中までの結果を返す */
+			result->sequence = seq;
+			goal_handle_->canceled(result);
+			goal_handle_.reset();
+			RCLCPP_INFO(get_logger(), "goal canceled");
+			return;
+		}
 
 		if (next_ < goal_handle_->get_goal()->order) {
 			seq.push_back(seq[next_] + seq[next_ - 1]);

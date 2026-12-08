@@ -1,5 +1,5 @@
 /*
- * rclcpp_action 互換: Action Server (#17、段階 2: Goal → Feedback → Result)
+ * rclcpp_action 互換: Action Server (#17: Goal → Feedback → Result、Cancel)
  *
  * ROS 2 の Action は、3 つの Service と 2 つの Topic でできている（<name>/_action/ の下）。
  *   send_goal / cancel_goal / get_result、feedback / status
@@ -10,7 +10,8 @@
  * spin のスレッド（コールバックやタイマ）から呼ぶこと。別スレッドからの呼び出しには未対応。
  *
  * 今の制限:
- *  - Cancel は未対応（段階 3）。cancel_goal には ERROR_REJECTED を返し、handle_cancel は呼ばない
+ *  - Cancel の時刻指定は、受理時刻（起動からの経過時間）と比べる。ROS 2 側の時刻とは合わないので、
+ *    時刻を指定した Cancel は、実行中の Goal すべてが対象になる
  *  - status の QoS は、ほかの Publisher と同じ固定値（TRANSIENT_LOCAL ではない）
  *  - 受理時刻は、起動からの経過時間（時刻の同期はしていない）
  *  - 結果は kMaxGoals 個まで保持し、あふれたら古いものから捨てる（時間では捨てない）
@@ -65,7 +66,7 @@ public:
 		       status_ == Status::STATUS_CANCELING;
 	}
 	bool is_executing() const { return status_ == Status::STATUS_EXECUTING; }
-	/* Cancel は未対応なので、今は常に false */
+	/* Cancel を受け付けたら true。実行側は、これを見て canceled() を呼ぶ */
 	bool is_canceling() const { return status_ == Status::STATUS_CANCELING; }
 
 	/* ACCEPT_AND_DEFER で受けた Goal の実行を始める */
@@ -83,7 +84,7 @@ public:
 	{
 		auto server = server_.lock();
 
-		if (server && feedback && is_executing()) {
+		if (server && feedback && (is_executing() || is_canceling())) {
 			server->publish_feedback(id_, *feedback);
 		}
 	}
@@ -244,6 +245,9 @@ private:
 		Kind kind = Kind::SendGoal;
 		GoalUUID id{};
 		std::shared_ptr<Goal> goal;
+		/* CancelGoal の時刻指定 */
+		int32_t stamp_sec = 0;
+		uint32_t stamp_nanosec = 0;
 	};
 
 	/* ---- zenoh の受信スレッド ---- */
@@ -305,13 +309,23 @@ private:
 		static_cast<Server *>(arg)->enqueue(std::move(p));
 	}
 
-	/* 段階 2 では中身を見ない（必ず断る） */
 	static void on_cancel_goal(mros_z_request_t *handle, const uint8_t *data, size_t len,
 				   void *arg)
 	{
-		(void)data;
-		(void)len;
-		static_cast<Server *>(arg)->enqueue(Pending{handle, Kind::CancelGoal, {}, nullptr});
+		using Request = action_msgs::srv::CancelGoal::Request;
+		mros_z::cdr::Reader r(data, len);
+		Request req;
+
+		if (!r.ok() || !mros_z::cdr::Codec<Request>::read(r, req) || !r.ok()) {
+			drop_broken(handle);
+			return;
+		}
+
+		Pending p{handle, Kind::CancelGoal, req.goal_info.goal_id.uuid, nullptr};
+
+		p.stamp_sec = req.goal_info.stamp.sec;
+		p.stamp_nanosec = req.goal_info.stamp.nanosec;
+		static_cast<Server *>(arg)->enqueue(std::move(p));
 	}
 
 	static void on_get_result(mros_z_request_t *handle, const uint8_t *data, size_t len,
@@ -403,15 +417,81 @@ private:
 		}
 	}
 
+	static int64_t to_nanosec(int32_t sec, uint32_t nanosec)
+	{
+		return static_cast<int64_t>(sec) * 1000000000LL + nanosec;
+	}
+
+	static action_msgs::msg::GoalInfo goal_info(const GoalHandle &g)
+	{
+		action_msgs::msg::GoalInfo info;
+
+		info.goal_id.uuid = g.id_;
+		info.stamp.sec = g.stamp_sec_;
+		info.stamp.nanosec = g.stamp_nanosec_;
+		return info;
+	}
+
+	static bool is_cancelable(const GoalHandle &g)
+	{
+		return g.status_ == GoalHandle::Status::STATUS_ACCEPTED ||
+		       g.status_ == GoalHandle::Status::STATUS_EXECUTING;
+	}
+
+	/*
+	 * 対象の選び方と返却コードは、rcl_action と rclcpp_action に合わせる。
+	 *   ID あり・時刻 0   : その Goal だけ
+	 *   ID 0   ・時刻 0   : すべて
+	 *   時刻あり          : その時刻以前に受理した Goal と、ID が一致する Goal
+	 */
 	void handle_cancel_goal(const Pending &p)
 	{
-		printk("[WARN] [mros_z]: cancel is not supported yet; rejected\n");
+		using Response = action_msgs::srv::CancelGoal::Response;
+		const GoalUUID zero{};
+		const int64_t stamp = to_nanosec(p.stamp_sec, p.stamp_nanosec);
+		std::vector<std::shared_ptr<GoalHandle>> targets;
+		Response res;
 
-		action_msgs::srv::CancelGoal::Response res;
+		res.return_code = Response::ERROR_NONE;
+		if (p.id != zero && stamp == 0) {
+			auto goal = find(p.id);
+
+			if (!goal) {
+				res.return_code = Response::ERROR_UNKNOWN_GOAL_ID;
+			} else if (!is_cancelable(*goal)) {
+				res.return_code = Response::ERROR_GOAL_TERMINATED;
+			} else {
+				targets.push_back(goal);
+			}
+		} else {
+			const int64_t limit = (p.id == zero && stamp == 0) ? INT64_MAX : stamp;
+
+			for (const auto &g : goals_) {
+				if (is_cancelable(*g) &&
+				    (to_nanosec(g->stamp_sec_, g->stamp_nanosec_) <= limit ||
+				     g->id_ == p.id)) {
+					targets.push_back(g);
+				}
+			}
+		}
+
+		for (const auto &g : targets) {
+			/* コールバックの中で Goal が終わった場合は、Cancel 中にしない */
+			if (on_cancel_(g) == CancelResponse::ACCEPT && is_cancelable(*g)) {
+				g->status_ = GoalHandle::Status::STATUS_CANCELING;
+				res.goals_canceling.push_back(goal_info(*g));
+			}
+		}
+		if (!targets.empty() && res.goals_canceling.empty()) {
+			res.return_code = Response::ERROR_REJECTED;
+		}
+		if (!res.goals_canceling.empty()) {
+			publish_status();
+		}
+
 		mros_z::cdr::Writer w;
 
-		res.return_code = action_msgs::srv::CancelGoal::Response::ERROR_REJECTED;
-		mros_z::cdr::Codec<action_msgs::srv::CancelGoal::Response>::write(w, res);
+		mros_z::cdr::Codec<Response>::write(w, res);
 		respond(p.handle, w);
 	}
 
@@ -466,9 +546,7 @@ private:
 		for (const auto &g : goals_) {
 			action_msgs::msg::GoalStatus s;
 
-			s.goal_info.goal_id.uuid = g->id_;
-			s.goal_info.stamp.sec = g->stamp_sec_;
-			s.goal_info.stamp.nanosec = g->stamp_nanosec_;
+			s.goal_info = goal_info(*g);
 			s.status = g->status_;
 			array.status_list.push_back(s);
 		}
@@ -499,7 +577,7 @@ private:
 	}
 
 	GoalCallback on_goal_;
-	CancelCallback on_cancel_; /* 段階 3 で使う */
+	CancelCallback on_cancel_;
 	AcceptedCallback on_accepted_;
 	mros_z_publisher_t *feedback_pub_ = nullptr;
 	mros_z_publisher_t *status_pub_ = nullptr;

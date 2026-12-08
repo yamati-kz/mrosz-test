@@ -514,13 +514,13 @@ ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソ�
 
 ## Action Server（#17）
 
-**状態: Goal → Feedback → Result は、Nucleo-H743ZI2 の実機で確認済み（2026-12-08）。Cancel は未対応。**
+**状態: Goal → Feedback → Result は、Nucleo-H743ZI2 の実機で確認済み（2026-12-08）。Cancel は実装済みで、実機では未確認。**
 
-`example_interfaces/action/Fibonacci` の Action Server に対応する（Goal → Feedback → Result）。使い方は `include/rclcpp_action/rclcpp_action.hpp` と `workspace/action_fibonacci_cpp` を参照。
+`example_interfaces/action/Fibonacci` の Action Server に対応する（Goal → Feedback → Result、Cancel）。使い方は `include/rclcpp_action/rclcpp_action.hpp` と `workspace/action_fibonacci_cpp` を参照。
 
 制限:
 
-- Cancel は未対応（`cancel_goal` には `ERROR_REJECTED` を返す）
+- Cancel の時刻指定は、マイコンの起動からの経過時間と比べるため、ROS 2 側の時刻を指定すると実行中の Goal すべてが対象になる
 - Action Client は未対応
 - ROS 2 公式の `minimal_action_server` の無修正ビルドは未対応（`std::thread` と `rclcpp::Rate` を使うため）
 - `ServerGoalHandle` は、spin のスレッドから使う
@@ -563,5 +563,16 @@ ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 5}
 | 長い Goal（`order: 30`） | Feedback 29 回、約 30 秒後に結果（最後の値 832040）を受信、`SUCCEEDED` |
 | 実行中に 2 個目の Goal | 2 個目は `Goal was rejected.`、1 個目はマイコン側で完了 |
 | 繰り返し（`order: 2` を 100 回） | 100 回すべて `SUCCEEDED` |
+
+Cancel の確認の手順（実機では未実施）:
+
+```bash
+# 端末 1
+ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 30}" --feedback
+# 端末 2（端末 1 の実行中に）
+ros2 service call /fibonacci/_action/cancel_goal action_msgs/srv/CancelGoal "{}"
+```
+
+合格の目安: 端末 2 は `return_code=0` と `goals_canceling` に 1 件、端末 1 は途中までの結果と `CANCELED`。
 
 - 未解決: 書き込み後の最初の `send_goal` で、受理の応答が返らないことが 1 回あった。原因は未特定（その時のマイコンのログはない）。その後の試験では再発していない
