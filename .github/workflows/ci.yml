@@ -44,6 +44,7 @@ jobs:
           - pub_imu_cpp
           - sub_imu_cpp
           - service_add_two_ints_cpp
+          - client_add_two_ints_cpp
           - action_fibonacci_cpp
           - executor_cpp
           - ros2_talker

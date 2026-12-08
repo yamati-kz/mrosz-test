@@ -129,6 +129,39 @@ int rmw_zenoh_build_service_liveliness(char* buf, size_t buf_len,
   return (ret < 0 || (size_t)ret >= buf_len) ? -ENOMEM : 0;
 }
 
+int rmw_zenoh_build_client_liveliness(char* buf, size_t buf_len,
+                                      const char* session_zid, int node_id,
+                                      int client_id, const char* node_name,
+                                      const char* service,
+                                      const char* type_name,
+                                      const char* type_hash) {
+  char service_key[128];
+  if (build_liveliness_topic(service_key, sizeof(service_key), service) < 0) {
+    return -ENOMEM;
+  }
+
+  int ret =
+      snprintk(buf, buf_len, "@ros2_lv/%d/%s/%d/%d/SC/%%/%%/%s/%s/%s/%s/%s",
+               RMW_ZENOH_DOMAIN_ID, session_zid, node_id, client_id, node_name,
+               service_key, type_name, type_hash, RMW_ZENOH_SERVICE_QOS_KEY);
+  return (ret < 0 || (size_t)ret >= buf_len) ? -ENOMEM : 0;
+}
+
+int rmw_zenoh_build_service_server_query(char* buf, size_t buf_len,
+                                         const char* service,
+                                         const char* type_name,
+                                         const char* type_hash) {
+  char service_key[128];
+  if (build_liveliness_topic(service_key, sizeof(service_key), service) < 0) {
+    return -ENOMEM;
+  }
+
+  /* zid/nid/id、enclave/namespace/node、QoS は、何でもよい */
+  int ret = snprintk(buf, buf_len, "@ros2_lv/%d/*/*/*/SS/*/*/*/%s/%s/%s/*",
+                     RMW_ZENOH_DOMAIN_ID, service_key, type_name, type_hash);
+  return (ret < 0 || (size_t)ret >= buf_len) ? -ENOMEM : 0;
+}
+
 int rmw_zenoh_declare_liveliness_token(const z_loaned_session_t* session,
                                        const char* keyexpr,
                                        z_owned_liveliness_token_t* token) {
