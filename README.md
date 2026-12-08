@@ -645,7 +645,7 @@ ros2 service call /fibonacci/_action/cancel_goal action_msgs/srv/CancelGoal "{}"
 
 ROS 2 の Action Server を、マイコンから呼び出す（send_goal、feedback、get_result、cancel_goal）。書き方は ROS 2 チュートリアルの Action Client に合わせた。使い方は `include/rclcpp_action/client.hpp` と `workspace/action_client_fibonacci_cpp` を参照。
 
-**状態: PC 上のテストのみ。実機（H743 と orin）では未確認。**
+**状態: 実機（Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）で確認済み（2026-12-08）。**
 
 - 1 つの Action Client は、Service Client を 3 つ、Subscription を 2 つ使う（`CONFIG_MROS_Z_MAX_CLIENTS` と `CONFIG_MROS_Z_MAX_SUBSCRIPTIONS` の既定は 4 なので、2 つ以上作るときは増やす）
 - 結果待ちの Goal は `CONFIG_MROS_Z_MAX_PENDING_CALLS`（既定 4）の枠を 1 つ使い続ける
@@ -672,3 +672,19 @@ ros2 run examples_rclcpp_minimal_action_server action_server_member_functions
 | 約 3 秒後に Cancel | `cancel accepted` の後に `result: code 5` |
 | 繰り返し | `failed 0` のまま `passed` が増える |
 | Server を止めて、起動し直す | 待ちに戻り、再開後に `passed` が増える（実行中に止めた回は `failed` になる） |
+
+### 動作確認の結果（2026-12-08）
+
+相手は公式の `action_server_member_functions`。
+
+| 確認 | 結果 |
+|---|---|
+| 最後まで実行（`order: 15`、約 14 秒） | OK。feedback 14 回の後、`code 4`、16 項 |
+| 約 3 秒後に Cancel | OK。`cancel accepted` の後、`code 5` |
+| 実行中に Server を停止（2 回） | 2 回とも `no response to get_result` が出て、その回は `failed`。Server の待ちに戻った |
+| Server の再起動 | OK。次の Goal から再開した |
+| 長時間の繰り返し | OK。334 回連続で `failed 0`、再起動なし |
+
+注: Server を Ctrl+C で止めると、orin 側に `std::runtime_error` が出た。公式サンプルが実行用のスレッドを残したまま終了するためと考えられる。
+
+未確認（#29 のコメントを参照）: 時間切れを既定の 10 秒のままにした場合の失敗、何分もかかる Goal。
