@@ -52,7 +52,7 @@ west build -b nucleo_h743zi mros-z/workspace/pub_string -p -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 
 # 3. 書き込み
-west flash
+west flash -r openocd
 ```
 
 コンソールは ST-LINK の仮想 COM ポート（115200 8N1）。
@@ -658,7 +658,7 @@ ROS 2 の Action Server を、マイコンから呼び出す（send_goal、feedb
 # ビルドと書き込み（ビルド用 PC）
 west build -b nucleo_h743zi -p always mros-z/workspace/action_client_fibonacci_cpp -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/192.168.0.11:7447\"
-west flash
+west flash -r openocd
 
 # ROS 2 側（rmw_zenohd を起動した状態で）
 sudo apt install ros-jazzy-examples-rclcpp-minimal-action-server
