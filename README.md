@@ -52,7 +52,7 @@ west build -b nucleo_h743zi mros-z/workspace/pub_string -p -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 
 # 3. 書き込み
-west flash
+west flash -r openocd
 ```
 
 コンソールは ST-LINK の仮想 COM ポート（115200 8N1）。
@@ -580,7 +580,7 @@ ros2 run demo_nodes_cpp add_two_ints_server
 制限:
 
 - Cancel の時刻指定は、マイコンの起動からの経過時間と比べるため、ROS 2 側の時刻を指定すると実行中の Goal すべてが対象になる
-- Action Client は未対応
+- Action Client は「Action Client（#29）」の節を参照
 - ROS 2 公式の `minimal_action_server` の無修正ビルドは未対応（`std::thread` と `rclcpp::Rate` を使うため）
 - `ServerGoalHandle` は、spin のスレッドから使う
 - `status` の QoS は TRANSIENT_LOCAL ではない
@@ -640,3 +640,51 @@ ros2 service call /fibonacci/_action/cancel_goal action_msgs/srv/CancelGoal "{}"
 合格の目安: 端末 2 は `return_code=0` と `goals_canceling` に 1 件、端末 1 は途中までの結果と `CANCELED`。
 
 - 未解決: 書き込み後の最初の `send_goal` で、受理の応答が返らないことが 1 回あった。原因は未特定（その時のマイコンのログはない）。その後の試験では再発していない
+
+## Action Client（#29）
+
+ROS 2 の Action Server を、マイコンから呼び出す（send_goal、feedback、get_result、cancel_goal）。書き方は ROS 2 チュートリアルの Action Client に合わせた。使い方は `include/rclcpp_action/client.hpp` と `workspace/action_client_fibonacci_cpp` を参照。
+
+**状態: 実機（Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）で確認済み（2026-12-08）。**
+
+- 1 つの Action Client は、Service Client を 3 つ、Subscription を 2 つ使う（`CONFIG_MROS_Z_MAX_CLIENTS` と `CONFIG_MROS_Z_MAX_SUBSCRIPTIONS` の既定は 4 なので、2 つ以上作るときは増やす）
+- 結果待ちの Goal は `CONFIG_MROS_Z_MAX_PENDING_CALLS`（既定 4）の枠を 1 つ使い続ける
+- `get_result` の時間切れは約 49 日（実質、無期限）。`send_goal` と `cancel_goal` は zenoh の既定の 10 秒
+- ROS 2 との違い: future は `std::future` ではない。`send_goal` と `cancel_goal` に返事がないときは `failed()` が true になり、コールバックは呼ばない
+
+### 実機での確認手順
+
+```bash
+# ビルドと書き込み（ビルド用 PC）
+west build -b nucleo_h743zi -p always mros-z/workspace/action_client_fibonacci_cpp -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/192.168.0.11:7447\"
+west flash -r openocd
+
+# ROS 2 側（rmw_zenohd を起動した状態で）
+sudo apt install ros-jazzy-examples-rclcpp-minimal-action-server
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 run examples_rclcpp_minimal_action_server action_server_member_functions
+```
+
+| 確認 | 期待する結果 |
+|---|---|
+| 最後まで実行（約 14 秒） | `result: code 4, 16 terms` |
+| 約 3 秒後に Cancel | `cancel accepted` の後に `result: code 5` |
+| 繰り返し | `failed 0` のまま `passed` が増える |
+| Server を止めて、起動し直す | 待ちに戻り、再開後に `passed` が増える（実行中に止めた回は `failed` になる） |
+
+### 動作確認の結果（2026-12-08）
+
+相手は公式の `action_server_member_functions`。
+
+| 確認 | 結果 |
+|---|---|
+| 最後まで実行（`order: 15`、約 14 秒） | OK。feedback 14 回の後、`code 4`、16 項 |
+| 約 3 秒後に Cancel | OK。`cancel accepted` の後、`code 5` |
+| 実行中に Server を停止（2 回） | 2 回とも `no response to get_result` が出て、その回は `failed`。Server の待ちに戻った |
+| Server の再起動 | OK。次の Goal から再開した |
+| 長時間の繰り返し | OK。334 回連続で `failed 0`、再起動なし |
+
+注: Server を Ctrl+C で止めると、orin 側に `std::runtime_error` が出た。公式サンプルが実行用のスレッドを残したまま終了するためと考えられる。
+
+未確認（#29 のコメントを参照）: 時間切れを既定の 10 秒のままにした場合の失敗、何分もかかる Goal。

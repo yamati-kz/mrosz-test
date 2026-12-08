@@ -1,5 +1,6 @@
 /*
  * rclcpp_action 互換: Action Server (#17: Goal → Feedback → Result、Cancel)
+ * Action Client (#29) は rclcpp_action/client.hpp（このヘッダから include する）。
  *
  * ROS 2 の Action は、3 つの Service と 2 つの Topic でできている（<name>/_action/ の下）。
  *   send_goal / cancel_goal / get_result、feedback / status
@@ -37,11 +38,11 @@
 #include "action_msgs/msg/goal_status_array.hpp"
 #include "action_msgs/srv/cancel_goal.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "rclcpp_action/client.hpp"
+#include "rclcpp_action/types.hpp"
 #include "unique_identifier_msgs/msg/uuid.hpp"
 
 namespace rclcpp_action {
-
-using GoalUUID = std::array<uint8_t, 16>;
 
 enum class GoalResponse : int8_t { REJECT = 1, ACCEPT_AND_EXECUTE = 2, ACCEPT_AND_DEFER = 3 };
 enum class CancelResponse : int8_t { REJECT = 1, ACCEPT = 2 };
