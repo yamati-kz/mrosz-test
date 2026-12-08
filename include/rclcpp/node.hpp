@@ -14,6 +14,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
+#include "rclcpp/client.hpp"
 #include "rclcpp/logging.hpp"
 #include "rclcpp/publisher.hpp"
 #include "rclcpp/qos.hpp"
@@ -102,6 +103,18 @@ public:
 			services_.push_back(svc);
 		}
 		return svc;
+	}
+
+	/* Service を呼び出す Client。使い方は rclcpp/client.hpp を参照 */
+	template <typename ServiceT>
+	typename Client<ServiceT>::SharedPtr create_client(const std::string &service_name)
+	{
+		auto client = Client<ServiceT>::create(service_name);
+
+		if (client) {
+			add_waitable(client);
+		}
+		return client;
 	}
 
 	/*
