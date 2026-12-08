@@ -539,7 +539,7 @@ if (rclcpp::spin_until_future_complete(node, result, 5s) == rclcpp::FutureReturn
 - Client と future は、spin のスレッドから使う
 - 公式の `examples_rclcpp_minimal_client` の無修正ビルドは未対応
 
-確認の手順（`workspace/client_add_two_ints_cpp` は、1 秒ごとに呼び出して、成功と失敗の回数を表示する）:
+確認の手順（`workspace/client_add_two_ints_cpp` は、1 秒ごとに呼び出して、結果を表示する）:
 
 ```bash
 # ビルドと書き込み
