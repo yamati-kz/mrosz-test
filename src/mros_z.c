@@ -19,10 +19,7 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/util.h>
 #if defined(CONFIG_MROS_Z_WAIT_NETWORK)
-/* net_if.h は dhcpv4.h より先に include する（逆だと struct net_if の型が合わない） */
-#include <zephyr/net/net_if.h>
-#include <zephyr/net/dhcpv4.h>
-#include <zephyr/net/net_mgmt.h>
+#include "mros_z-platform.h"
 #endif
 
 #include <mros_z/mros_z.h>
@@ -124,57 +121,13 @@ static int build_data_keyexpr(char *buf, size_t len, const char *topic, const ch
 	return (ret < 0 || (size_t)ret >= len) ? -ENOMEM : 0;
 }
 
-#if defined(CONFIG_MROS_Z_WAIT_NETWORK)
-static K_SEM_DEFINE(net_ready, 0, 1);
-static struct net_mgmt_event_callback net_cb;
-
-static void net_ipv4_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
-			     struct net_if *iface)
-{
-	ARG_UNUSED(cb);
-	ARG_UNUSED(iface);
-
-	if (mgmt_event == NET_EVENT_IPV4_ADDR_ADD) {
-		k_sem_give(&net_ready);
-	}
-}
-
-/* IPv4 アドレスが付くまで待つ。すでに付いていれば、すぐ戻る */
-static int wait_ipv4(void)
-{
-	struct net_if *iface = net_if_get_default();
-	int ret = 0;
-
-	if (iface == NULL) {
-		LOG_ERR("no network interface");
-		return -ENODEV;
-	}
-
-	/* 先にコールバックを登録してから確認する（確認と登録の間に付いても取りこぼさない） */
-	net_mgmt_init_event_callback(&net_cb, net_ipv4_handler, NET_EVENT_IPV4_ADDR_ADD);
-	net_mgmt_add_event_callback(&net_cb);
-
-	if (net_if_ipv4_get_global_addr(iface, NET_ADDR_PREFERRED) == NULL) {
-		LOG_INF("waiting for an IPv4 address (DHCPv4)...");
-		net_dhcpv4_start(iface);
-		if (k_sem_take(&net_ready, K_SECONDS(CONFIG_MROS_Z_NETWORK_TIMEOUT_SEC)) != 0) {
-			LOG_ERR("DHCPv4 timeout");
-			ret = -ETIMEDOUT;
-		}
-	}
-
-	net_mgmt_del_event_callback(&net_cb);
-	return ret;
-}
-#endif /* CONFIG_MROS_Z_WAIT_NETWORK */
-
 int mros_z_init(const char *locator)
 {
 	if (g.opened) {
 		return -EALREADY;
 	}
 #if defined(CONFIG_MROS_Z_WAIT_NETWORK)
-	int net_ret = wait_ipv4();
+	int net_ret = mros_z_platform_network_connect();
 
 	if (net_ret != 0) {
 		return net_ret;

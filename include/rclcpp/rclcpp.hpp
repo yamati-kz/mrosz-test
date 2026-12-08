@@ -27,7 +27,7 @@ namespace rclcpp {
 
 /*
  * Zenoh セッションを開く。IPv4 アドレスが付いたあとに呼ぶこと
- * （サンプルでは net_helper_wait_ipv4 の後）。引数は今は使わない。
+ * （サンプルでは mros_z_platform_network_connect の後）。引数は今は使わない。
  */
 inline void init(int argc, char const *const argv[])
 {

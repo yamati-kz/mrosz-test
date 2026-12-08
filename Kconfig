@@ -1,6 +1,8 @@
 menuconfig MROS_Z
 	bool "mros-z (ROS 2 compatible lightweight runtime on zenoh-pico)"
 	depends on ZENOH_PICO
+	# platform/mros_z-platform.cpp のビルドに、C++ コンパイラが必要
+	select CPP
 	help
 	  Lightweight runtime that lets Zephyr applications talk to ROS 2
 	  (rmw_zenoh) nodes over Zenoh.
@@ -35,7 +37,6 @@ config MROS_Z_WAIT_NETWORK
 config MROS_Z_NETWORK_TIMEOUT_SEC
 	int "Timeout for the IPv4 address (seconds)"
 	default 60
-	depends on MROS_Z_WAIT_NETWORK
 
 config MROS_Z_MAX_PUBLISHERS
 	int "Maximum number of publishers"

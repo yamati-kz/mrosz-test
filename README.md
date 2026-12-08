@@ -21,12 +21,12 @@ mros-z/
 ├── Kconfig              # CONFIG_MROS_Z, CONFIG_MROS_Z_LOCATOR など
 ├── west.yml             # Zephyr と zenoh-pico を外から参照（含めない）
 ├── zephyr/module.yml    # Zephyr モジュールとして登録するための定義
-├── include/mros_z/      # 公開ヘッダ
+├── platform/            # 環境に依存する処理（ネットワーク接続）
+├── include/             # 公開ヘッダ（mros_z の C API、rclcpp 互換、メッセージ型）
 ├── src/                 # mros-z 本体
-└── workspace/           # サンプル（mros2 系と同じ名前の置き場）
-    ├── common/          #   サンプル共通（DHCP 待ちなど）
-    ├── pub_string/      #   /chatter に String を publish
-    └── sub_string/      #   /chatter の String を受信
+├── msgs/ srvs/ actions/ # ヘッダの生成元（tools/mros_z_gen.py）
+├── tests/               # PC 上のテストと、C API のビルド確認
+└── workspace/           # サンプル（C++。mros2 系と同じ名前の置き場）
 ```
 
 ## ビルド手順
@@ -64,7 +64,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` の全サンプル 16 本を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` の全サンプル 19 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -137,7 +137,7 @@ export RMW_IMPLEMENTATION=rmw_zenoh_cpp
 ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 ```
 
-コンソールに `sub_string: received: hello from orin` が表示される。
+コンソールに `[INFO] [mros_z_node]: I heard: 'hello from orin'` が表示される。
 
 ## 確認結果
 
@@ -172,8 +172,8 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | Issue | 内容 | 状態 | サンプル |
 |---|---|---|---|
 | A | C++17 の土台 | 完了（2026-12-06） | `workspace/cpp_check` |
-| B | Node と Publisher | 完了（2026-12-06） | `workspace/pub_string_cpp` |
-| C | Subscription と spin | 完了（2026-12-06） | `workspace/sub_string_cpp` |
+| B | Node と Publisher | 完了（2026-12-06） | `workspace/pub_string` |
+| C | Subscription と spin | 完了（2026-12-06） | `workspace/sub_string` |
 | D | Timer と talker/listener の検証 | 完了（2026-12-06） | `workspace/ros2_talker`、`workspace/ros2_listener` |
 
 ### 層の構造と、C / C++ の使い分け
@@ -211,7 +211,7 @@ west flash -r openocd
 `include/rclcpp/` と `include/std_msgs/msg/string.hpp` に、rclcpp 互換のヘッダを置く。
 
 ```bash
-west build -b nucleo_h743zi mros-z/workspace/pub_string_cpp -p -- \
+west build -b nucleo_h743zi mros-z/workspace/pub_string -p -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 west flash -r openocd
 ```
@@ -226,12 +226,12 @@ west flash -r openocd
 - ノード名は `CONFIG_MROS_Z_NODE_NAME` で固定（`Node("xxx")` の名前は無視して警告）
 - QoS は無視（深さの指定は受け取るだけ。Publisher は RELIABLE / KEEP_LAST 7 の固定値）
 - メッセージ型は `std_msgs::msg::String` のみ
-- `rclcpp::init` の前に、IPv4 アドレスの取得を済ませておく（サンプルは `net_helper_wait_ipv4`）
+- `rclcpp::init` の前に、IPv4 アドレスの取得を済ませておく（サンプルは `mros_z_platform_network_connect`）
 
 ### Issue C: Subscription と spin
 
 ```bash
-west build -b nucleo_h743zi mros-z/workspace/sub_string_cpp -p -- \
+west build -b nucleo_h743zi mros-z/workspace/sub_string -p -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 west flash -r openocd
 ```
@@ -293,9 +293,9 @@ mros2-mbed / mros2-esp32 のサンプルが使う型に対応した。`.msg` か
 
 | パッケージ | 型 | サンプル |
 |---|---|---|
-| `std_msgs` | `String`、`Bool`、`Int32`、`Float32`、`Float64`、`UInt16`、`UInt32`、`Header` | `pub_float32_cpp`、`sub_uint16_cpp`（`pub_string_cpp` など） |
-| `geometry_msgs` | `Vector3`、`Point`、`Quaternion`、`Pose`、`Twist` | `pub_twist_cpp`（`/cmd_vel`）、`sub_pose_cpp`（`/pose`） |
-| `sensor_msgs` | `Image`、`Imu` | `pub_image_cpp`（`/image`、mono8 の 32x24）、`pub_imu_cpp` / `sub_imu_cpp`（`/imu`） |
+| `std_msgs` | `String`、`Bool`、`Int32`、`Float32`、`Float64`、`UInt16`、`UInt32`、`Header` | `pub_float32`、`sub_uint16`（`pub_string` など） |
+| `geometry_msgs` | `Vector3`、`Point`、`Quaternion`、`Pose`、`Twist` | `pub_twist`（`/cmd_vel`）、`sub_pose`（`/pose`） |
+| `sensor_msgs` | `Image`、`Imu` | `pub_image`（`/image`、mono8 の 32x24）、`pub_imu` / `sub_imu`（`/imu`） |
 | `builtin_interfaces` | `Time` | （`Header` と `Image` が使う） |
 
 使い方は、これまでの API と同じ。
@@ -366,13 +366,13 @@ python3 tools/mros_z_gen.py --msgs-dir /opt/ros/jazzy/share --only sensor_msgs/m
 
 実機・ROS 2 での確認（2026-12-07、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）:
 
-固定長配列 `float64[9]` を 3 つ持つ `sensor_msgs/Imu` で確認した（サンプル: `pub_imu_cpp`、`sub_imu_cpp`）。
+固定長配列 `float64[9]` を 3 つ持つ `sensor_msgs/Imu` で確認した（サンプル: `pub_imu`、`sub_imu`）。
 
 | 項目 | 結果 |
 |---|---|
 | 型ハッシュ（`--verify-ros`） | `sensor_msgs/msg/Imu` が ROS 2 Jazzy の値（`RIHS01_7d9a00ff...`）と一致。`ros2 topic info -v /imu` の表示も同じ |
-| 送信（`pub_imu_cpp`） | 動作。orin の `ros2 topic echo /imu sensor_msgs/msg/Imu` で、3 つの配列 27 要素（0.0〜0.8、1.0〜1.8、2.0〜2.8）が添字の順に届いた。`frame_id`、`linear_acceleration.z` も一致 |
-| 受信（`sub_imu_cpp`） | 動作。orin の `ros2 topic pub -r 1 /imu ...` を、マイコンが 49 回送信に対して 49 回、すべて同じ値で受信した |
+| 送信（`pub_imu`） | 動作。orin の `ros2 topic echo /imu sensor_msgs/msg/Imu` で、3 つの配列 27 要素（0.0〜0.8、1.0〜1.8、2.0〜2.8）が添字の順に届いた。`frame_id`、`linear_acceleration.z` も一致 |
+| 受信（`sub_imu`） | 動作。orin の `ros2 topic pub -r 1 /imu ...` を、マイコンが 49 回送信に対して 49 回、すべて同じ値で受信した |
 
 - `0.30000000000000004` などの表示は、サンプルが `0.1 * i` を倍精度で計算した結果で、誤差ではない
 - 起動済みのルータがあると、`rmw_zenohd` の再起動は `Address already in use` になる（動作には影響しない）
@@ -388,11 +388,11 @@ python3 tools/mros_z_gen.py --msgs-dir /opt/ros/jazzy/share --only sensor_msgs/m
 | 型ハッシュ 15 型（`--verify-ros`） | 一致 |
 | PC 上のホストテスト（CDR のバイト列、境界、不正な入力） | 合格 |
 | `String`（`ros2_talker`、既存サンプルの回帰） | 動作、orin で受信 |
-| `Twist` 送信（`pub_twist_cpp`） | 動作、orin の `ros2 topic echo /cmd_vel geometry_msgs/msg/Twist` で、マイコンのログと同じ値を受信 |
-| `Pose` 受信（`sub_pose_cpp`） | 動作、orin の `ros2 topic pub /pose` の値（position 1,2,3、orientation 0,0,0,1）を、マイコンが同じ値で受信 |
-| `UInt16` 受信（`sub_uint16_cpp`） | 動作、orin の `ros2 topic pub /uint16` の 1234 と 65535 を、マイコンが同じ値で受信（符号なしの 2 バイトを確認） |
-| `Float32` 送信（`pub_float32_cpp`） | 動作、orin の `ros2 topic echo /float32` で、0.0 から 0.5 ずつ増える値を受信 |
-| `Image` 送信（`pub_image_cpp`） | 動作、orin の `ros2 topic echo /image --no-arr` で、24x32、mono8、step 32、data 768 バイト、`header.stamp` が 1 秒ずつ増えるのを受信 |
+| `Twist` 送信（`pub_twist`） | 動作、orin の `ros2 topic echo /cmd_vel geometry_msgs/msg/Twist` で、マイコンのログと同じ値を受信 |
+| `Pose` 受信（`sub_pose`） | 動作、orin の `ros2 topic pub /pose` の値（position 1,2,3、orientation 0,0,0,1）を、マイコンが同じ値で受信 |
+| `UInt16` 受信（`sub_uint16`） | 動作、orin の `ros2 topic pub /uint16` の 1234 と 65535 を、マイコンが同じ値で受信（符号なしの 2 バイトを確認） |
+| `Float32` 送信（`pub_float32`） | 動作、orin の `ros2 topic echo /float32` で、0.0 から 0.5 ずつ増える値を受信 |
+| `Image` 送信（`pub_image`） | 動作、orin の `ros2 topic echo /image --no-arr` で、24x32、mono8、step 32、data 768 バイト、`header.stamp` が 1 秒ずつ増えるのを受信 |
 
 - `Twist` で、`double` の 8 バイト境界と、入れ子の構造体（`linear` / `angular`）の CDR 変換が、ROS 2 側と合うことを確認した
 - `Pose` で、入れ子の構造体の受信（CDR の読み取り）も、ROS 2 側の送信と合うことを確認した
@@ -401,7 +401,7 @@ python3 tools/mros_z_gen.py --msgs-dir /opt/ros/jazzy/share --only sensor_msgs/m
 - ビルド時に、ルータの locator を指定する（既定値は `192.168.11.2`）。書き込みは、openocd を指定する
 
 ```bash
-west build -p always -b nucleo_h743zi mros-z/workspace/sub_pose_cpp -- -DCONFIG_MROS_Z_LOCATOR=\"tcp/192.168.0.11:7447\"
+west build -p always -b nucleo_h743zi mros-z/workspace/sub_pose -- -DCONFIG_MROS_Z_LOCATOR=\"tcp/192.168.0.11:7447\"
 west flash --runner openocd
 ```
 
@@ -410,11 +410,11 @@ west flash --runner openocd
 ```bash
 source /opt/ros/jazzy/setup.bash
 export RMW_IMPLEMENTATION=rmw_zenoh_cpp
-ros2 topic echo /cmd_vel geometry_msgs/msg/Twist                  # pub_twist_cpp
-ros2 topic pub -r 1 /pose geometry_msgs/msg/Pose "{position: {x: 1.0, y: 2.0, z: 3.0}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}}"   # sub_pose_cpp
-ros2 topic pub -r 1 /uint16 std_msgs/msg/UInt16 "{data: 1234}"    # sub_uint16_cpp
-ros2 topic echo /float32 std_msgs/msg/Float32                     # pub_float32_cpp
-ros2 topic echo /image sensor_msgs/msg/Image --no-arr             # pub_image_cpp
+ros2 topic echo /cmd_vel geometry_msgs/msg/Twist                  # pub_twist
+ros2 topic pub -r 1 /pose geometry_msgs/msg/Pose "{position: {x: 1.0, y: 2.0, z: 3.0}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}}"   # sub_pose
+ros2 topic pub -r 1 /uint16 std_msgs/msg/UInt16 "{data: 1234}"    # sub_uint16
+ros2 topic echo /float32 std_msgs/msg/Float32                     # pub_float32
+ros2 topic echo /image sensor_msgs/msg/Image --no-arr             # pub_image
 ```
 
 ### Service Server（#11）
@@ -444,7 +444,7 @@ rclcpp::spin(node);
 - 制限: QoS は rmw_zenoh の既定値で固定、`rmw_request_id_t` 付きのコールバックには未対応、Client（`create_client`）は「Service Client」の節を参照
 
 ```bash
-west build -b nucleo_h743zi mros-z/workspace/service_add_two_ints_cpp -p -- \
+west build -b nucleo_h743zi mros-z/workspace/service_add_two_ints -p -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 west flash -r openocd
 ```
@@ -486,10 +486,10 @@ executor.spin();
 - コールバックはすべて、`spin` を呼んだ 1 つのスレッドで、順に実行する。コールバックの中で時間のかかる処理をすると、ほかのコールバックが待たされる
 - 従来の `rclcpp::spin(node)` / `rclcpp::spin_some(node)` は、そのまま使える（`spin(node)` は、`SingleThreadedExecutor` と同じ動作）
 - 未対応: `MultiThreadedExecutor`、`spin_all`、`spin_until_future_complete`（Client と Future がないため）、`CallbackGroup`。ノード名は `CONFIG_MROS_Z_NODE_NAME` で 1 つに固定のため、複数ノードを使っても、ROS 2 のグラフには 1 つのノードとして見える
-- サンプル: `workspace/executor_cpp`（タイマで `/chatter` に publish し、`/reply` を受信する）
+- サンプル: `workspace/executor`（タイマで `/chatter` に publish し、`/reply` を受信する）
 
 ```bash
-west build -b nucleo_h743zi mros-z/workspace/executor_cpp -p -- \
+west build -b nucleo_h743zi mros-z/workspace/executor -p -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 west flash -r openocd
 ```
@@ -539,11 +539,11 @@ if (rclcpp::spin_until_future_complete(node, result, 5s) == rclcpp::FutureReturn
 - Client と future は、spin のスレッドから使う
 - 公式の `examples_rclcpp_minimal_client` の無修正ビルドは未対応
 
-確認の手順（`workspace/client_add_two_ints_cpp` は、1 秒ごとに呼び出して、結果を表示する）:
+確認の手順（`workspace/client_add_two_ints` は、1 秒ごとに呼び出して、結果を表示する）:
 
 ```bash
 # ビルドと書き込み
-west build -p always -b nucleo_h743zi mros-z/workspace/client_add_two_ints_cpp -- \
+west build -p always -b nucleo_h743zi mros-z/workspace/client_add_two_ints -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 west flash -r openocd
 
@@ -575,7 +575,7 @@ ros2 run demo_nodes_cpp add_two_ints_server
 
 **状態: Goal → Feedback → Result と Cancel を、Nucleo-H743ZI2 の実機で確認済み（2026-12-08）。**
 
-`example_interfaces/action/Fibonacci` の Action Server に対応する（Goal → Feedback → Result、Cancel）。使い方は `include/rclcpp_action/rclcpp_action.hpp` と `workspace/action_fibonacci_cpp` を参照。
+`example_interfaces/action/Fibonacci` の Action Server に対応する（Goal → Feedback → Result、Cancel）。使い方は `include/rclcpp_action/rclcpp_action.hpp` と `workspace/action_fibonacci` を参照。
 
 制限:
 
@@ -592,7 +592,7 @@ ros2 run demo_nodes_cpp add_two_ints_server
 python3 tools/mros_z_gen.py --verify-ros /opt/ros/jazzy/share
 
 # ビルドと書き込み
-west build -p always -b nucleo_h743zi mros-z/workspace/action_fibonacci_cpp -- \
+west build -p always -b nucleo_h743zi mros-z/workspace/action_fibonacci -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 west flash -r openocd
 
@@ -643,7 +643,7 @@ ros2 service call /fibonacci/_action/cancel_goal action_msgs/srv/CancelGoal "{}"
 
 ## Action Client（#29）
 
-ROS 2 の Action Server を、マイコンから呼び出す（send_goal、feedback、get_result、cancel_goal）。書き方は ROS 2 チュートリアルの Action Client に合わせた。使い方は `include/rclcpp_action/client.hpp` と `workspace/action_client_fibonacci_cpp` を参照。
+ROS 2 の Action Server を、マイコンから呼び出す（send_goal、feedback、get_result、cancel_goal）。書き方は ROS 2 チュートリアルの Action Client に合わせた。使い方は `include/rclcpp_action/client.hpp` と `workspace/action_client_fibonacci` を参照。
 
 **状態: 実機（Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）で確認済み（2026-12-08）。**
 
@@ -656,7 +656,7 @@ ROS 2 の Action Server を、マイコンから呼び出す（send_goal、feedb
 
 ```bash
 # ビルドと書き込み（ビルド用 PC）
-west build -b nucleo_h743zi -p always mros-z/workspace/action_client_fibonacci_cpp -- \
+west build -b nucleo_h743zi -p always mros-z/workspace/action_client_fibonacci -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/192.168.0.11:7447\"
 west flash -r openocd
 
@@ -742,7 +742,7 @@ ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 10
 | 実行中の Cancel | `return_code=0`、途中までの数列を返して `CANCELED` |
 | 2つの Goal の同時実行（`order: 20` と `15`）を5回 | 全て `SUCCEEDED`。Feedback は 19 件と 14 件で欠けなし（上記の修正後） |
 | `order: 5` を連続50回 | 全て `SUCCEEDED`、Feedback の欠けなし |
-| 既存の `action_fibonacci_cpp`（成功と Cancel） | 変わらず動作 |
+| 既存の `action_fibonacci`（成功と Cancel） | 変わらず動作 |
 
 - 未解決: 最初の `send_goal` が `Goal accepted` にならず止まることが1回あった（再送で成功）。#17 の確認でも1回あった。書き込み直後に送る再現確認では起きず、原因は分かっていない
 
