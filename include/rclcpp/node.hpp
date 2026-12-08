@@ -122,6 +122,12 @@ public:
 		return timer;
 	}
 
+	/* spin で execute_pending() を呼ぶ対象を足す（rclcpp_action の Server が使う、#17） */
+	void add_waitable(std::shared_ptr<ServiceBase> waitable)
+	{
+		services_.push_back(std::move(waitable));
+	}
+
 	/* 溜まっているメッセージと、期限の来たタイマのコールバックを呼ぶ（spin_some の本体） */
 	void execute_pending()
 	{

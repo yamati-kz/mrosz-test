@@ -33,6 +33,12 @@ mros-z/
 
 前提: Zephyr SDK（Arm 用ツールチェイン）、west、Python venv は導入済みとする。
 
+`west` を使う前に、新しい端末を開くたびに venv を有効にする（venv を `~/zephyrproject/.venv` に作った場合。場所が違うときは読み替える）。
+
+```bash
+source ~/zephyrproject/.venv/bin/activate
+```
+
 ```bash
 # 1. ワークスペースを作る（Zephyr と zenoh-pico が一緒に取得される）
 mkdir ~/mros-z_ws && cd ~/mros-z_ws
@@ -144,7 +150,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 
 | 症状 | 対処 |
 |---|---|
-| `Command 'west' not found` | Zephyr の venv を有効にする |
+| `Command 'west' not found` | Zephyr の venv を有効にする（`source ~/zephyrproject/.venv/bin/activate`） |
 | `STM32_Programmer_CLI not found` | `west flash -r openocd` |
 | openocd で `read_memory ... failed` | 表示されても `wrote ... bytes` と起動ログが出れば書き込めている |
 | `net_dhcpv4_start` の incompatible pointer type | `net_if.h` を `dhcpv4.h` より先に include する（修正済み） |
@@ -505,3 +511,73 @@ ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソ�
 
 - 確認後に、`feature/msg-types` を `main` に反映する
 - 周期が約 1% 速い件は、#20 で扱う
+
+## Action Server（#17）
+
+**状態: Goal → Feedback → Result と Cancel を、Nucleo-H743ZI2 の実機で確認済み（2026-12-08）。**
+
+`example_interfaces/action/Fibonacci` の Action Server に対応する（Goal → Feedback → Result、Cancel）。使い方は `include/rclcpp_action/rclcpp_action.hpp` と `workspace/action_fibonacci_cpp` を参照。
+
+制限:
+
+- Cancel の時刻指定は、マイコンの起動からの経過時間と比べるため、ROS 2 側の時刻を指定すると実行中の Goal すべてが対象になる
+- Action Client は未対応
+- ROS 2 公式の `minimal_action_server` の無修正ビルドは未対応（`std::thread` と `rclcpp::Rate` を使うため）
+- `ServerGoalHandle` は、spin のスレッドから使う
+- `status` の QoS は TRANSIENT_LOCAL ではない
+
+確認の手順:
+
+```bash
+# 型ハッシュの照合（ROS 2 の PC で。全部 OK になること）
+python3 tools/mros_z_gen.py --verify-ros /opt/ros/jazzy/share
+
+# ビルドと書き込み
+west build -p always -b nucleo_h743zi mros-z/workspace/action_fibonacci_cpp -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+
+# ROS 2 側
+source /opt/ros/jazzy/setup.bash
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 action list -t
+ros2 action info /fibonacci
+ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 5}" --feedback
+```
+
+| 試験 | 合格の目安 |
+|---|---|
+| 発見 | `ros2 action info /fibonacci` に Action server が 1 つ出る |
+| 正常系 | Feedback が順に届き、結果が `[0, 1, 1, 2, 3, 5]`、`SUCCEEDED` |
+| 長い Goal（`order: 30`） | 10 秒を超えても Result が返る |
+| 実行中に 2 個目の Goal | 拒否され、1 個目は続く |
+| 繰り返し（100 回以上） | `abort()` や停止がなく、Request の枠が枯れない（#26 も参照） |
+
+実機での確認結果（2026-12-08、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）:
+
+| 項目 | 結果 |
+|---|---|
+| 型ハッシュ（`--verify-ros`、25 件） | すべて一致 |
+| 発見 | `ros2 action info /fibonacci` に `/mros_z_node` が Action server として表示された |
+| 正常系（`order: 5`） | Feedback 4 回、結果 `[0, 1, 1, 2, 3, 5]`、`SUCCEEDED` |
+| 長い Goal（`order: 30`） | Feedback 29 回、約 30 秒後に結果（最後の値 832040）を受信、`SUCCEEDED` |
+| 実行中に 2 個目の Goal | 2 個目は `Goal was rejected.`、1 個目はマイコン側で完了 |
+| 繰り返し（`order: 2` を 100 回） | 100 回すべて `SUCCEEDED` |
+| Cancel（`cancel_goal` のサービス呼び出し、`order: 30`） | `return_code=0`、`goals_canceling` に実行中の Goal の ID が 1 件。途中までの結果（最後の値 89）と `CANCELED` |
+| Cancel の後の Goal（`order: 5`） | `SUCCEEDED` |
+| Cancel（`ros2 action send_goal` の実行中に Ctrl+C、`order: 30`） | マイコン側は `cancel accepted` → `goal canceled`。orin 側のコマンドは例外で終了した（下の注） |
+
+注: Ctrl+C の試験では、orin に `Canceling goal...` の後、zenoh の警告（`unknown Query`）と `Executor is already spinning` が出て、`Goal canceled.` は表示されなかった。`ros2action` の `send_goal.py` は、結果待ちの `spin_until_future_complete` の途中でシグナルハンドラからもう一度同じ関数を呼ぶため、これが原因と考えられる（公式の Action Server との比較はしていない）。
+
+Cancel の確認の手順:
+
+```bash
+# 端末 1
+ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 30}" --feedback
+# 端末 2（端末 1 の実行中に）
+ros2 service call /fibonacci/_action/cancel_goal action_msgs/srv/CancelGoal "{}"
+```
+
+合格の目安: 端末 2 は `return_code=0` と `goals_canceling` に 1 件、端末 1 は途中までの結果と `CANCELED`。
+
+- 未解決: 書き込み後の最初の `send_goal` で、受理の応答が返らないことが 1 回あった。原因は未特定（その時のマイコンのログはない）。その後の試験では再発していない
