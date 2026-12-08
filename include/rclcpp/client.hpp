@@ -94,7 +94,7 @@ public:
 
 	bool service_is_ready() const
 	{
-		return mros_z_client_server_is_ready(handle_, kProbeMs) == 1;
+		return mros_z_client_server_is_ready(handle_, 0) == 1;
 	}
 
 	/* Server が見つかるまで、最長 timeout 待つ。負（既定）なら見つかるまで待つ */

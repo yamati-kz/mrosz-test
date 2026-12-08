@@ -35,6 +35,8 @@ LOG_MODULE_REGISTER(mros_z, CONFIG_MROS_Z_LOG_LEVEL);
 #define KEYEXPR_LEN 192
 #define LIVELINESS_LEN 512
 #define STRING_BUF_LEN 256
+/* 同じ名前の Service Server を、同時に覚える数 */
+#define MAX_WATCHED_SERVERS 4
 
 struct mros_z_publisher {
 	bool used;
@@ -75,14 +77,14 @@ struct mros_z_request {
 struct mros_z_client {
 	bool used;
 	char keyexpr[KEYEXPR_LEN];
-	char server_query[LIVELINESS_LEN];
 	z_owned_liveliness_token_t token;
 	uint8_t gid[16];
 	mros_z_response_cb_t cb;
 	void *user_data;
-	/* Server の有無の問い合わせ（client ごとに静的に持つので、返事が遅れても安全） */
-	struct k_sem probe_sem;
-	volatile bool probe_found;
+	/* Server の出入りは、liveliness の Subscriber で受け取る */
+	z_owned_subscriber_t server_watch;
+	struct k_sem server_sem;
+	uint32_t servers[MAX_WATCHED_SERVERS]; /* token の key expression のハッシュ。0 は空き */
 };
 
 /* 送ってから、zenoh が query を終えるまで保持する */
@@ -263,6 +265,7 @@ void mros_z_fini(void)
 	}
 	for (int i = 0; i < CONFIG_MROS_Z_MAX_CLIENTS; i++) {
 		if (g.clients[i].used) {
+			z_drop(z_move(g.clients[i].server_watch));
 			z_drop(z_move(g.clients[i].token));
 		}
 	}
@@ -722,6 +725,60 @@ static void on_call_done(void *arg)
 	k_mutex_unlock(&request_lock);
 }
 
+/* FNV-1a。0 は「空き」に使うので、避ける */
+static uint32_t keyexpr_hash(const z_loaned_keyexpr_t *keyexpr)
+{
+	z_view_string_t str;
+	uint32_t hash = 2166136261u;
+
+	z_keyexpr_as_view_string(keyexpr, &str);
+	for (size_t i = 0; i < z_string_len(z_loan(str)); i++) {
+		hash = (hash ^ (uint8_t)z_string_data(z_loan(str))[i]) * 16777619u;
+	}
+	return hash != 0 ? hash : 1;
+}
+
+/* Service Server の liveliness token が現れた（PUT）、消えた（DELETE）。zenoh のスレッドから呼ばれる */
+static void on_server_liveliness(z_loaned_sample_t *sample, void *arg)
+{
+	struct mros_z_client *c = arg;
+	const uint32_t hash = keyexpr_hash(z_sample_keyexpr(sample));
+	const bool alive = z_sample_kind(sample) == Z_SAMPLE_KIND_PUT;
+	int found = -1;
+	int empty = -1;
+
+	k_mutex_lock(&request_lock, K_FOREVER);
+	for (int i = 0; i < MAX_WATCHED_SERVERS; i++) {
+		if (c->servers[i] == hash) {
+			found = i;
+		} else if (c->servers[i] == 0) {
+			empty = i;
+		}
+	}
+	if (alive && found < 0 && empty >= 0) {
+		c->servers[empty] = hash;
+	} else if (!alive && found >= 0) {
+		c->servers[found] = 0;
+	}
+	k_mutex_unlock(&request_lock);
+
+	if (alive) {
+		k_sem_give(&c->server_sem);
+	}
+}
+
+static bool server_known(struct mros_z_client *c)
+{
+	bool known = false;
+
+	k_mutex_lock(&request_lock, K_FOREVER);
+	for (int i = 0; i < MAX_WATCHED_SERVERS; i++) {
+		known = known || c->servers[i] != 0;
+	}
+	k_mutex_unlock(&request_lock);
+	return known;
+}
+
 mros_z_client_t *mros_z_create_client_raw(const char *service, const char *type_name,
 					  const char *type_hash, mros_z_response_cb_t cb,
 					  void *user_data)
@@ -745,12 +802,13 @@ mros_z_client_t *mros_z_create_client_raw(const char *service, const char *type_
 
 	int id = g.next_entity_id;
 	char lv[LIVELINESS_LEN];
+	char server_query[LIVELINESS_LEN];
 
 	if (build_data_keyexpr(c->keyexpr, sizeof(c->keyexpr), service, type_name, type_hash) < 0 ||
 	    rmw_zenoh_build_client_liveliness(lv, sizeof(lv), g.zid, NODE_ID, id,
 					      CONFIG_MROS_Z_NODE_NAME, service, type_name,
 					      type_hash) < 0 ||
-	    rmw_zenoh_build_service_server_query(c->server_query, sizeof(c->server_query), service,
+	    rmw_zenoh_build_service_server_query(server_query, sizeof(server_query), service,
 						 type_name, type_hash) < 0) {
 		LOG_ERR("service name too long: %s", service);
 		return NULL;
@@ -763,7 +821,24 @@ mros_z_client_t *mros_z_create_client_raw(const char *service, const char *type_
 
 	c->cb = cb;
 	c->user_data = user_data;
-	k_sem_init(&c->probe_sem, 0, 1);
+	k_sem_init(&c->server_sem, 0, 1);
+	memset(c->servers, 0, sizeof(c->servers));
+
+	z_owned_closure_sample_t closure;
+	z_view_keyexpr_t ke;
+	z_liveliness_subscriber_options_t watch_opts;
+
+	z_closure(&closure, on_server_liveliness, NULL, c);
+	z_view_keyexpr_from_str_unchecked(&ke, server_query);
+	z_liveliness_subscriber_options_default(&watch_opts);
+	watch_opts.history = true; /* すでにいる Server も知らせてもらう */
+	if (z_liveliness_declare_subscriber(z_loan(g.session), &c->server_watch, z_loan(ke),
+					    z_move(closure), &watch_opts) < 0) {
+		LOG_ERR("unable to watch service servers");
+		z_drop(z_move(c->token));
+		return NULL;
+	}
+
 	rmw_zenoh_fill_gid(c->gid, z_loan(g.session), (uint32_t)id);
 	c->used = true;
 	g.next_entity_id++;
@@ -841,39 +916,20 @@ int mros_z_client_call_raw(mros_z_client_t *client, int64_t seq, const uint8_t *
 	return 0;
 }
 
-static void on_probe_reply(z_loaned_reply_t *reply, void *arg)
-{
-	struct mros_z_client *c = arg;
-
-	if (z_reply_is_ok(reply)) {
-		c->probe_found = true;
-		k_sem_give(&c->probe_sem);
-	}
-}
-
-static void on_probe_done(void *arg)
-{
-	struct mros_z_client *c = arg;
-
-	k_sem_give(&c->probe_sem);
-}
-
+/*
+ * 問い合わせは送らず、通知で覚えている状態を見る。
+ * （呼ぶたびに z_liveliness_get を送ると、Server がいるときに zenoh-pico のヒープが増え続けた）
+ */
 int mros_z_client_server_is_ready(mros_z_client_t *client, uint32_t wait_ms)
 {
 	if (!g.opened || client == NULL || !client->used) {
 		return -EINVAL;
 	}
 
-	z_owned_closure_reply_t closure;
-	z_view_keyexpr_t ke;
-
-	client->probe_found = false;
-	k_sem_reset(&client->probe_sem);
-	z_closure(&closure, on_probe_reply, on_probe_done, client);
-	z_view_keyexpr_from_str_unchecked(&ke, client->server_query);
-	if (z_liveliness_get(z_loan(g.session), z_loan(ke), z_move(closure), NULL) < 0) {
-		return -EIO;
+	k_sem_reset(&client->server_sem);
+	if (server_known(client)) {
+		return 1;
 	}
-	(void)k_sem_take(&client->probe_sem, K_MSEC(wait_ms));
-	return client->probe_found ? 1 : 0;
+	(void)k_sem_take(&client->server_sem, K_MSEC(wait_ms));
+	return server_known(client) ? 1 : 0;
 }

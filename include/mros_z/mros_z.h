@@ -119,8 +119,9 @@ int mros_z_client_call_raw(mros_z_client_t *client, int64_t seq, const uint8_t *
 			   uint32_t timeout_ms);
 
 /**
- * Service Server がいるかを、ルータに問い合わせる。最長 wait_ms まで待つ。
- * 1 ならいる、0 なら見つからない、負なら -errno。
+ * Service Server がいるかを返す。いなければ、現れるのを最長 wait_ms まで待つ。
+ * 1 ならいる、0 ならいない、負なら -errno。
+ * Server の出入りは Client を作ったときから通知で受け取っているので、呼んでも通信はしない。
  */
 int mros_z_client_server_is_ready(mros_z_client_t *client, uint32_t wait_ms);
 
