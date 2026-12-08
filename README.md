@@ -698,7 +698,7 @@ ROS 2 公式の `minimal_action_server`（ros2/examples の jazzy）を、ソー
 | `workspace/ros2_action_server` | `member_functions.cpp` |
 | `workspace/ros2_action_server_not_composable` | `not_composable.cpp` |
 
-**状態: `ros2_action_server` は実機（NUCLEO-H743ZI2）で確認済み。`ros2_action_server_not_composable` はビルドのみ確認（CI）。**
+**状態: 2つのサンプルとも、実機（NUCLEO-H743ZI2）で確認済み。**
 
 - Zephyr SDK のツールチェーンには `std::thread` がないので、固定のワーカースレッドで用意した（`CONFIG_MROS_Z_THREADS=y`。`CONFIG_TIMESLICING=n` が必要）
 - 同時に実行できる Goal は `CONFIG_MROS_Z_MAX_THREADS`（既定 2）個まで。超えた分は受理されるが、空くまで始まらない
@@ -745,3 +745,12 @@ ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 10
 | 既存の `action_fibonacci_cpp`（成功と Cancel） | 変わらず動作 |
 
 - 未解決: 最初の `send_goal` が `Goal accepted` にならず止まることが1回あった（再送で成功）。#17 の確認でも1回あった。書き込み直後に送る再現確認では起きず、原因は分かっていない
+
+### 実機での確認結果（2026-12-08、`ros2_action_server_not_composable`）
+
+| 確認 | 結果 |
+|---|---|
+| `order: 5` | `SUCCEEDED`、Feedback 4 件 |
+| 実行中の Cancel | `return_code=0` → `CANCELED` |
+| `order: 9001`（公式サンプルは 9000 超を拒否） | `Goal was rejected.` |
+| 2つの Goal の同時実行（`order: 20` と `15`） | 両方 `SUCCEEDED`。Feedback は 19 件と 14 件で欠けなし |
