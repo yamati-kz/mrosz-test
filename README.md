@@ -57,6 +57,10 @@ west flash -r openocd
 
 コンソールは ST-LINK の仮想 COM ポート（115200 8N1）。
 
+```bash
+picocom -q -b 115200 /dev/ttyACM0   # 終了は Ctrl+A のあと Ctrl+X
+```
+
 ## CI（#8）
 
 GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Request ごとにビルドチェックを行う。実機は使わない。
