@@ -29,12 +29,13 @@ static constexpr int32_t kOrder = 15;
 static bool run_goal(const std::shared_ptr<rclcpp::Node> &node, const Client::SharedPtr &client,
 		     bool cancel)
 {
-	int feedbacks = 0;
+	/* 失敗で先に戻った後に feedback が届くことがあるので、コールバックと共有して持つ */
+	auto feedbacks = std::make_shared<int>(0);
 	Client::SendGoalOptions options;
 
-	options.feedback_callback = [&](GoalHandle::SharedPtr,
+	options.feedback_callback = [feedbacks](GoalHandle::SharedPtr,
 					const std::shared_ptr<const Fibonacci::Feedback> feedback) {
-		feedbacks++;
+		(*feedbacks)++;
 		if (!feedback->sequence.empty()) {
 			printk("[INFO] [mros_z_node]: feedback: %d terms, last %d\n",
 			       static_cast<int>(feedback->sequence.size()),
@@ -86,8 +87,8 @@ static bool run_goal(const std::shared_ptr<rclcpp::Node> &node, const Client::Sh
 	const int terms = static_cast<int>(wrapped->result->sequence.size());
 
 	printk("[INFO] [mros_z_node]: result: code %d, %d terms, %d feedbacks\n",
-	       static_cast<int>(wrapped->code), terms, feedbacks);
-	return wrapped->code == expected && feedbacks > 0 && (cancel || terms == kOrder + 1);
+	       static_cast<int>(wrapped->code), terms, *feedbacks);
+	return wrapped->code == expected && *feedbacks > 0 && (cancel || terms == kOrder + 1);
 }
 
 int main(void)
