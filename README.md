@@ -514,7 +514,7 @@ ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソ�
 
 ## Action Server（#17）
 
-**状態: 実装中。PC 上のテストは合格、実機と ROS 2 での確認は未実施。**
+**状態: Goal → Feedback → Result は、Nucleo-H743ZI2 の実機で確認済み（2026-12-08）。Cancel は未対応。**
 
 `example_interfaces/action/Fibonacci` の Action Server に対応する（Goal → Feedback → Result）。使い方は `include/rclcpp_action/rclcpp_action.hpp` と `workspace/action_fibonacci_cpp` を参照。
 
@@ -552,3 +552,16 @@ ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 5}
 | 長い Goal（`order: 30`） | 10 秒を超えても Result が返る |
 | 実行中に 2 個目の Goal | 拒否され、1 個目は続く |
 | 繰り返し（100 回以上） | `abort()` や停止がなく、Request の枠が枯れない（#26 も参照） |
+
+実機での確認結果（2026-12-08、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）:
+
+| 項目 | 結果 |
+|---|---|
+| 型ハッシュ（`--verify-ros`、25 件） | すべて一致 |
+| 発見 | `ros2 action info /fibonacci` に `/mros_z_node` が Action server として表示された |
+| 正常系（`order: 5`） | Feedback 4 回、結果 `[0, 1, 1, 2, 3, 5]`、`SUCCEEDED` |
+| 長い Goal（`order: 30`） | Feedback 29 回、約 30 秒後に結果（最後の値 832040）を受信、`SUCCEEDED` |
+| 実行中に 2 個目の Goal | 2 個目は `Goal was rejected.`、1 個目はマイコン側で完了 |
+| 繰り返し（`order: 2` を 100 回） | 100 回すべて `SUCCEEDED` |
+
+- 未解決: 書き込み後の最初の `send_goal` で、受理の応答が返らないことが 1 回あった。原因は未特定（その時のマイコンのログはない）。その後の試験では再発していない
