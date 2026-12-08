@@ -314,7 +314,16 @@ static mros_z_publisher_t *create_publisher(const char *topic, const char *type_
 	z_view_keyexpr_t ke;
 
 	z_view_keyexpr_from_str_unchecked(&ke, p->keyexpr);
-	if (z_declare_publisher(z_loan(g.session), &p->pub, z_loan(ke), NULL) < 0) {
+
+	/*
+	 * zenoh-pico の publish は、既定（DROP）では、別のスレッドが送信中だと
+	 * 待たずに捨てる。ROS 2 の既定の QoS（reliable）に合わせて、送信を待つ。
+	 */
+	z_publisher_options_t pub_opts;
+
+	z_publisher_options_default(&pub_opts);
+	pub_opts.congestion_control = Z_CONGESTION_CONTROL_BLOCK;
+	if (z_declare_publisher(z_loan(g.session), &p->pub, z_loan(ke), &pub_opts) < 0) {
 		LOG_ERR("unable to declare publisher");
 		z_drop(z_move(p->token));
 		return NULL;

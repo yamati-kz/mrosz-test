@@ -726,3 +726,10 @@ ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 10
 | 実行中に別の端末から `ros2 service call /fibonacci/_action/cancel_goal action_msgs/srv/CancelGoal "{}"` | `CANCELED` |
 | 2 つの端末から同時に Goal を送る | 2 つとも feedback が出て、`SUCCEEDED` |
 | 続けて 10 回以上送る | 毎回 `SUCCEEDED`（スレッドが使い回される） |
+
+### 同時実行で見つかった publish の取りこぼし（#30）
+
+- 症状: 2つの Goal を同時に実行すると、マイコンに `[WARN] [mros_z]: action publish failed: -5` が出た
+- 原因: zenoh-pico の publish は、既定（`Z_CONGESTION_CONTROL_DROP`）では、別のスレッドが送信中だと待たずに捨てる
+- 対応: mros-z の publisher を `Z_CONGESTION_CONTROL_BLOCK` にして、送信を待つ。Action だけでなく、全ての publisher が対象
+- 注意: ネットワークが詰まると、`publish` は送信できるまで戻らない
