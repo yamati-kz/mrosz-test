@@ -330,6 +330,29 @@ ros2 run topic_tools relay /to_linux /to_stm
 
 コンソールに `publishing msg: 'Hello from mros-z onto STM32: N'` と `subscribed msg: 'Hello from mros-z onto STM32: N'` が、同じ番号で出れば合格。
 
+## echoreply_string（mros2-mbed / mros2-esp32 と同じサンプル）
+
+マイコンが `/to_stm` の String を subscribe し、受信した内容をそのまま `/to_linux` へ publish して返す。`echoback_string` と対になる。
+
+```bash
+west build -p always -b nucleo_h743zi mros-z/workspace/echoreply_string -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+picocom -q -b 115200 /dev/ttyACM0
+```
+
+ROS 2 側（`rmw_zenohd` を起動した状態で、端末ごとに `source` と `export` が必要）。
+
+```bash
+# 端末 1: 返ってきた内容を表示する
+ros2 topic echo /to_linux std_msgs/msg/String
+
+# 端末 2: マイコンへ送る
+ros2 topic pub -r 1 /to_stm std_msgs/msg/String "{data: 'hello'}"
+```
+
+マイコンに `subscribed msg: 'hello'` と `publishing msg: 'hello'` が出て、端末 1 に `data: hello` が届けば合格。
+
 ## メッセージ型の追加（String 以外）
 
 mros2-mbed / mros2-esp32 のサンプルが使う型に対応した。`.msg` から、構造体、CDR の変換、型名、型ハッシュを持つヘッダを生成する。

@@ -35,6 +35,7 @@ jobs:
           - pub_string
           - sub_string
           - echoback_string
+          - echoreply_string
           - pub_float32
           - sub_uint16
           - pub_twist
