@@ -6,6 +6,56 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 
 > 状態: **Nucleo-H743ZI2 で、Topic（String ほか）、Service、Action、Executor を実機確認済み**（2026-12-09 時点）。ROS 2 公式サンプルの一部は、無修正でビルドできる。
 
+## まとめ（2026-12-09 時点）
+
+### 方針（2つの条件）
+
+1. 本家 [mROS-base/mros-z](https://github.com/mROS-base/mros-z) の README に沿う（Zephyr と zenoh-pico による、rmw_zenoh 経由の ROS 2 相互接続。rclcpp 互換の API）
+2. [mros2-mbed](https://github.com/mROS-base/mros2-mbed) / [mros2-esp32](https://github.com/mROS-base/mros2-esp32) と同等のディレクトリ構造にする（`platform/`、`workspace/`、`LICENSE` など）
+
+### できていること
+
+| 区分 | 内容 |
+|---|---|
+| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 21 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
+| Topic | `String`、`Float32`、`UInt16`、`Twist`、`Pose`、`Image`、`Imu` など（`.msg` から生成） |
+| Service / Action | Service（Server / Client）、Action（Server / Client）。公式サンプルを無修正でビルド（`ros2_talker`、`ros2_listener`、`ros2_action_server` ほか） |
+| 実行 | Timer、`SingleThreadedExecutor`、`spin` |
+| CI | ホストテストと、全サンプルの `nucleo_h743zi` 向けビルド |
+
+### mros2-mbed のサンプルとの対応
+
+| mros2-mbed | mros-z | 状態 |
+|---|---|---|
+| `echoback_string` | `workspace/echoback_string` | 実機確認済み |
+| `echoreply_string` | `workspace/echoreply_string` | 実機確認済み |
+| `pub_float32` | `workspace/pub_float32` | 実機確認済み |
+| `sub_uint16` | `workspace/sub_uint16` | 実機確認済み |
+| `pub_twist` | `workspace/pub_twist` | 実機確認済み |
+| `sub_pose` | `workspace/sub_pose` | 実機確認済み |
+| `pub_image` | `workspace/pub_image` | 実機確認済み（mono8、32x24） |
+| `pub_long_string_sub_crc` | - | 未対応。今後実機確認を行う |
+| `mturtle_teleop` | - | 未対応。今後実機確認を行う |
+| `mturtle_teleop_joy` | - | 未対応。今後実機確認を行う |
+| `pub_camera_image` | - | 未対応。今後実機確認を行う |
+
+mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`cpp_check`、`ros2_*`。
+
+### 確認した環境
+
+- ボード: ST NUCLEO-H743ZI2（Zephyr v4.4.0）、ネットワークは NEC Aterm WR8700N でルータ側の固定 IP
+- ROS 2 側: Jetson Orin Nano（ROS 2 Jazzy、`rmw_zenoh_cpp` 0.2.13）
+- Zenoh: マイコン側 zenoh-pico 1.8.0、ROS 2 側 zenoh-c 1.10.1（詳細は「動作確認の構成」）
+- ビルド用 PC と ROS 2 用 PC は、Ubuntu 24.04 LTS
+
+### 今後の課題
+
+- 未対応のサンプル（上の表）の対応と、実機確認
+- Parameter（[#18](https://github.com/yamati-kz/mrosz-test/issues/18)）と、まれに abort する件（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)）
+- マイコンの時計が約 1% 速い件（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)）
+- ESP32、Raspberry Pi Pico などの他のボードへの対応（確認済みのボードは、現状 NUCLEO-H743ZI2 のみ）
+- ROM / RAM 使用量の削減
+
 ## 当面の対象（#5）
 
 - Topic、Service、Action（Server / Client）、Executor に対応（Parameter は未対応。#18、#26）
