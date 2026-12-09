@@ -1,0 +1,24 @@
+/* mros-z の、環境に依存する処理（ネットワーク接続） */
+#ifndef MROS_Z_PLATFORM_H_
+#define MROS_Z_PLATFORM_H_
+
+#define MROS_Z_PLATFORM_NAME "mros-z"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * @brief IPv4 アドレスが付くまで待つ（必要なら DHCPv4 を開始する）
+ *
+ * すでにアドレスがあれば、すぐ戻る。待つ時間は CONFIG_MROS_Z_NETWORK_TIMEOUT_SEC。
+ *
+ * @return 0 なら成功、-ENODEV はネットワーク I/F なし、-ETIMEDOUT は時間切れ
+ */
+int mros_z_platform_network_connect(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* MROS_Z_PLATFORM_H_ */

@@ -4,8 +4,9 @@ if(CONFIG_MROS_Z)
   zephyr_library_sources(
     src/mros_z.c
     src/rmw_zenoh_compat.c
+    platform/mros_z-platform.cpp
   )
-  zephyr_include_directories(include)
+  zephyr_include_directories(include platform)
 
   if(CONFIG_MROS_Z_THREADS)
     zephyr_library_sources(src/mros_z_thread.c)

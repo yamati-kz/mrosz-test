@@ -34,24 +34,26 @@ jobs:
           - cpp_check
           - pub_string
           - sub_string
-          - pub_string_cpp
-          - sub_string_cpp
-          - pub_float32_cpp
-          - sub_uint16_cpp
-          - pub_twist_cpp
-          - sub_pose_cpp
-          - pub_image_cpp
-          - pub_imu_cpp
-          - sub_imu_cpp
-          - service_add_two_ints_cpp
-          - client_add_two_ints_cpp
-          - action_fibonacci_cpp
-          - action_client_fibonacci_cpp
-          - executor_cpp
+          - pub_float32
+          - sub_uint16
+          - pub_twist
+          - sub_pose
+          - pub_image
+          - pub_imu
+          - sub_imu
+          - service_add_two_ints
+          - client_add_two_ints
+          - action_fibonacci
+          - action_client_fibonacci
+          - executor
           - ros2_talker
           - ros2_listener
           - ros2_action_server
           - ros2_action_server_not_composable
+        include:
+          # C の API（mros_z.h）のビルド確認
+          - sample: c_api
+            dir: tests/zephyr
     steps:
       # west.yml の self.path が mros-z なので、この名前のディレクトリへ取得する
       - name: Checkout mros-z
@@ -83,5 +85,5 @@ jobs:
       - name: Build ${{ matrix.sample }} (nucleo_h743zi)
         run: |
           west build -b nucleo_h743zi -p always \
-            mros-z/workspace/${{ matrix.sample }} -- \
+            mros-z/${{ matrix.dir || 'workspace' }}/${{ matrix.sample }} -- \
             -DROS2_EXAMPLES_DIR=${{ github.workspace }}/ros2_examples
