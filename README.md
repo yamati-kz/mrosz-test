@@ -309,6 +309,27 @@ west flash -r openocd
 
 未解決（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)）: 周期が約 1% 速い（マイコンの 500 ms が、実時間で約 495 ms）。以前の C 版サンプルの受信間隔（約 1.010 秒）と同じ向き・同じ大きさで、タイマの実装ではなく、マイコンの時計設定（Zephyr が想定する CPU 周波数と実際の周波数のずれ）が原因とみられる。別 Issue で調べる。
 
+## echoback_string（mros2-mbed / mros2-esp32 と同じサンプル）
+
+マイコンが `/to_linux` へ String を 1 秒周期で publish し、ROS 2 側が折り返した `/to_stm` を subscribe して表示する。
+
+```bash
+west build -p always -b nucleo_h743zi mros-z/workspace/echoback_string -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+picocom -q -b 115200 /dev/ttyACM0
+```
+
+ROS 2 側（`rmw_zenohd` を起動した状態で）、`/to_linux` を `/to_stm` へ折り返す。
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 run topic_tools relay /to_linux /to_stm
+```
+
+コンソールに `publishing msg: 'Hello from mros-z onto STM32: N'` と `subscribed msg: 'Hello from mros-z onto STM32: N'` が、同じ番号で出れば合格。
+
 ## メッセージ型の追加（String 以外）
 
 mros2-mbed / mros2-esp32 のサンプルが使う型に対応した。`.msg` から、構造体、CDR の変換、型名、型ハッシュを持つヘッダを生成する。
