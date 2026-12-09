@@ -4,11 +4,11 @@
 
 Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rmw_zenoh）のノードと、Zenoh を介して通信する。
 
-> 状態: **Nucleo-H743ZI2 で `std_msgs/msg/String` の publish / subscribe を実機確認済み**（2026-12-05 時点）。
+> 状態: **Nucleo-H743ZI2 で、Topic（String ほか）、Service、Action、Executor を実機確認済み**（2026-12-09 時点）。ROS 2 公式サンプルの一部は、無修正でビルドできる。
 
 ## 当面の対象（#5）
 
-- Topic は `std_msgs/msg/String` のみ
+- Topic、Service、Action（Server / Client）、Executor に対応（Parameter は未対応。#18、#26）
 - Zenoh は client モード
 - 評価ボード: ST Nucleo-H743ZI2（Zephyr のボード名 `nucleo_h743zi`）
 - Zephyr 本体と zenoh-pico は、このリポジトリに含めず、`west.yml` で外から取得する
@@ -42,7 +42,7 @@ source ~/zephyrproject/.venv/bin/activate
 ```bash
 # 1. ワークスペースを作る（Zephyr と zenoh-pico が一緒に取得される）
 mkdir ~/mros-z_ws && cd ~/mros-z_ws
-west init -m https://github.com/mROS-base/mros-z --mr main .
+west init -m https://github.com/yamati-kz/mrosz-test --mr main .   # 本家 mROS-base/mros-z に取り込まれたら、その URL に置き換える
 west update
 west zephyr-export
 pip install -r zephyr/scripts/requirements.txt
@@ -110,11 +110,7 @@ zenoh-c の版は、次で確認する。
 grep -rn 'define ZENOH_C' /opt/ros/jazzy/opt/zenoh_cpp_vendor/include
 ```
 
-このリポジトリ（テスト用）から取得する場合は、`west init` の URL を次に置き換える。
-
-```bash
-west init -m https://github.com/yamati-kz/mrosz-test --mr main .
-```
+本家（`mROS-base/mros-z`）には、まだ `west.yml` がない。取り込まれるまでは、このリポジトリの URL を使う。
 
 ### 書き込み
 
@@ -182,7 +178,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | `net_dhcpv4_start` の incompatible pointer type | `net_if.h` を `dhcpv4.h` より先に include する（修正済み） |
 | `ros2 topic echo` の Ctrl+C で `rcl_shutdown already called` | 終了時のメッセージで、受信には影響なし |
 
-## 残作業
+## 残作業（初期の確認項目）
 
 - [x] Nucleo-H743ZI2 でビルドを通す
 - [x] `pub_string` → ROS 2（rmw_zenoh_cpp）の `ros2 topic echo /chatter` で受信
@@ -445,7 +441,7 @@ ros2 topic echo /image sensor_msgs/msg/Image --no-arr             # pub_image
 
 ### Service Server（#11）
 
-Service **Server** に対応した（Client は未対応）。ROS 2 の Service は、zenoh の queryable として提供する（rmw_zenoh 互換）。
+Service **Server** に対応した（Client は「Service Client」の節を参照）。ROS 2 の Service は、zenoh の queryable として提供する（rmw_zenoh 互換）。
 `ros2 service call` などの ROS 2 側の Client から、マイコンの Service を呼べる。
 
 ```cpp
@@ -511,7 +507,7 @@ executor.spin();
 
 - コールバックはすべて、`spin` を呼んだ 1 つのスレッドで、順に実行する。コールバックの中で時間のかかる処理をすると、ほかのコールバックが待たされる
 - 従来の `rclcpp::spin(node)` / `rclcpp::spin_some(node)` は、そのまま使える（`spin(node)` は、`SingleThreadedExecutor` と同じ動作）
-- 未対応: `MultiThreadedExecutor`、`spin_all`、`spin_until_future_complete`（Client と Future がないため）、`CallbackGroup`。ノード名は `CONFIG_MROS_Z_NODE_NAME` で 1 つに固定のため、複数ノードを使っても、ROS 2 のグラフには 1 つのノードとして見える
+- 未対応: `MultiThreadedExecutor`、`spin_all`、`CallbackGroup`（`spin_until_future_complete` は「Service Client」の節を参照）。ノード名は `CONFIG_MROS_Z_NODE_NAME` で 1 つに固定のため、複数ノードを使っても、ROS 2 のグラフには 1 つのノードとして見える
 - サンプル: `workspace/executor`（タイマで `/chatter` に publish し、`/reply` を受信する）
 
 ```bash
@@ -532,11 +528,6 @@ ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソ�
 | タイマ + publish | orin の `ros2 topic echo /chatter` で、`Hello from executor: 0` から 15 以降まで、欠落なく順に受信 |
 | Subscription | orin の `ros2 topic pub -r 1 /reply ...` を、マイコンが `I heard: 'hello'` として受信 |
 | 同時動作 | タイマの `Publishing: ...` と `I heard: ...` が、1 つの `spin` の中で交互に実行された |
-
-### 残りの作業
-
-- 確認後に、`feature/msg-types` を `main` に反映する
-- 周期が約 1% 速い件は、#20 で扱う
 
 ## Service Client
 
@@ -607,7 +598,7 @@ ros2 run demo_nodes_cpp add_two_ints_server
 
 - Cancel の時刻指定は、マイコンの起動からの経過時間と比べるため、ROS 2 側の時刻を指定すると実行中の Goal すべてが対象になる
 - Action Client は「Action Client（#29）」の節を参照
-- ROS 2 公式の `minimal_action_server` の無修正ビルドは未対応（`std::thread` と `rclcpp::Rate` を使うため）
+- ROS 2 公式の `minimal_action_server` の無修正ビルドは「公式の Action Server を無修正でビルドする（#30）」の節を参照
 - `ServerGoalHandle` は、spin のスレッドから使う
 - `status` の QoS は TRANSIENT_LOCAL ではない
 
