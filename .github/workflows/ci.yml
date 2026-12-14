@@ -40,6 +40,7 @@ jobs:
           - pub_float32
           - sub_uint16
           - pub_twist
+          - mturtle_teleop
           - sub_pose
           - pub_image
           - pub_imu

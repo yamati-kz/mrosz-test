@@ -3,18 +3,22 @@
 #   ビルド -> 書き込み (west flash -r openocd) -> シリアルのログを採取 -> 期待する文字列の有無で合否を判定
 #
 # 使い方:
-#   tools/hw_test.sh <sample> [-e REGEX] [-t SEC] [-l LOCATOR] [-p PORT] [-b BOARD] [-n]
+#   tools/hw_test.sh <sample> [-e REGEX] [-t SEC] [-l LOCATOR] [-p PORT] [-b BOARD] [-s KEYS [-w REGEX]] [-n]
 #     <sample>  workspace/ 以下のサンプル名（例: pub_string）
 #     -e REGEX  合格とみなすログの正規表現（既定はサンプルごとの表。無ければ "Publishing|publishing|I heard|subscribed")
 #     -t SEC    ログを待つ秒数（既定 30）
 #     -l LOC    ルータの locator（既定 tcp/192.168.0.11:7447）
 #     -p PORT   シリアルポート（既定 /dev/ttyACM0、115200 8N1）
 #     -b BOARD  Zephyr のボード名（既定 nucleo_h743zi。H753ZI は nucleo_h753zi）
+#     -s KEYS   シリアルにキー入力を送る（1 文字ずつ 0.3 秒間隔。例: mturtle_teleop の 'iijjk'）
+#     -w REGEX  -s のキーを送る前に、ログに出るのを待つ正規表現（既定 "keymap to move around"）。出てから SEND_DELAY 秒後に送る
 #     -n        ビルドと書き込みをしない（ログの採取と判定だけ）
 # 環境変数:
 #   PEER_CMD  マイコンの相手役（orin 側）を起動するコマンド。例:
 #             PEER_CMD='ssh orin ". /opt/ros/jazzy/setup.bash; export RMW_IMPLEMENTATION=rmw_zenoh_cpp; ros2 topic pub -r 1 /to_stm std_msgs/msg/String \"{data: hi}\""'
 #             指定すると、書き込み後にバックグラウンドで起動し、終了時に止める。
+#   SEND_DELAY   -w の一致から、キーを送るまでの秒数（既定 3。相手役の購読が立ち上がるのを待つ）
+#   PEER_EXPECT  相手役の出力（/tmp/hw_test_peer.log）にも、この正規表現の一致を合格の条件として求める
 #   PEER_KILL    終了時に、相手役の残りを止めるコマンド（例: PEER_KILL='ssh orin pkill -f sub_long_string_pub_crc'）
 #   EXTRA_CMAKE  west build の -- 以降に足す引数（例: EXTRA_CMAKE='-DEXTRA_CXXFLAGS=-DLONG_TEXT_SIZE=1500'）
 #   WS        west のワークスペース（既定 ~/mros-z_ws）  VENV  venv の activate（既定 ~/zephyrproject/.venv/bin/activate）
@@ -22,6 +26,7 @@
 set -u
 
 SAMPLE="" EXPECT="" TIMEOUT=30 LOCATOR="tcp/192.168.0.11:7447" PORT=/dev/ttyACM0 BOARD=nucleo_h743zi SKIP=0
+KEYS="" WAIT_RE="keymap to move around"
 WS="${WS:-$HOME/mros-z_ws}"
 VENV="${VENV:-$HOME/zephyrproject/.venv/bin/activate}"
 
@@ -33,7 +38,9 @@ while [ $# -gt 0 ]; do
 	-p) PORT="$2"; shift 2 ;;
 	-b) BOARD="$2"; shift 2 ;;
 	-n) SKIP=1; shift ;;
-	-h | --help) sed -n 2,22p "$0"; exit 0 ;;
+	-s) KEYS="$2"; shift 2 ;;
+	-w) WAIT_RE="$2"; shift 2 ;;
+	-h | --help) sed -n 2,27p "$0"; exit 0 ;;
 	-*) echo "不明なオプション: $1" >&2; exit 2 ;;
 	*) SAMPLE="$1"; shift ;;
 	esac
@@ -55,7 +62,8 @@ LOG="$(mktemp /tmp/hw_test_${SAMPLE}_XXXX.log)"
 CAT_PID="" PEER_PID=""
 cleanup() {
 	[ -n "$CAT_PID" ] && kill "$CAT_PID" 2>/dev/null
-	[ -n "$PEER_PID" ] && kill "$PEER_PID" 2>/dev/null
+	# bash -c の子（ssh など）も止める
+	[ -n "$PEER_PID" ] && { pkill -P "$PEER_PID" 2>/dev/null; kill "$PEER_PID" 2>/dev/null; }
 	# ssh を止めても、orin 側のプロセスは残ることがある。PEER_KILL があれば実行する
 	[ -n "${PEER_KILL:-}" ] && bash -c "$PEER_KILL" >/dev/null 2>&1
 }
@@ -95,17 +103,39 @@ if [ -n "${PEER_CMD:-}" ]; then
 	PEER_PID=$!
 fi
 
-echo "== wait up to ${TIMEOUT}s for /$EXPECT/"
+PEER_LOG=/tmp/hw_test_peer.log
+passed() {
+	grep -aEq "$EXPECT" "$AFTER" || return 1
+	[ -z "${PEER_EXPECT:-}" ] || grep -aEq "$PEER_EXPECT" "$PEER_LOG" 2>/dev/null
+}
+
+echo "== wait up to ${TIMEOUT}s for /$EXPECT/${PEER_EXPECT:+ and peer /$PEER_EXPECT/}"
+SENT=0
 for _ in $(seq "$TIMEOUT"); do
 	tail -c +$((START + 1)) "$LOG" >"$AFTER"
-	grep -aEq "$EXPECT" "$AFTER" && break
+	if [ -n "$KEYS" ] && [ "$SENT" -eq 0 ] && grep -aEq "$WAIT_RE" "$AFTER"; then
+		sleep "${SEND_DELAY:-3}"
+		echo "== send keys: $KEYS"
+		for i in $(seq 0 $((${#KEYS} - 1))); do
+			printf '%s' "${KEYS:$i:1}" >"$PORT"
+			sleep 0.3
+		done
+		SENT=1
+		sleep 2
+		continue
+	fi
+	{ [ -z "$KEYS" ] || [ "$SENT" -eq 1 ]; } && passed && break
 	sleep 1
 done
 tail -c +$((START + 1)) "$LOG" >"$AFTER"
 
 echo "== log (tail)"
 tail -n 15 "$AFTER" | tr -d '\r'
-if grep -aEq "$EXPECT" "$AFTER"; then
+if [ -n "${PEER_EXPECT:-}" ]; then
+	echo "== peer log (tail)"
+	tail -n 15 "$PEER_LOG" | tr -d '\r'
+fi
+if passed; then
 	echo "RESULT: PASS ($SAMPLE) log=$LOG after=$AFTER"
 	exit 0
 fi
