@@ -15,6 +15,7 @@
 #   PEER_CMD  マイコンの相手役（orin 側）を起動するコマンド。例:
 #             PEER_CMD='ssh orin ". /opt/ros/jazzy/setup.bash; export RMW_IMPLEMENTATION=rmw_zenoh_cpp; ros2 topic pub -r 1 /to_stm std_msgs/msg/String \"{data: hi}\""'
 #             指定すると、書き込み後にバックグラウンドで起動し、終了時に止める。
+#   PEER_KILL    終了時に、相手役の残りを止めるコマンド（例: PEER_KILL='ssh orin pkill -f sub_long_string_pub_crc'）
 #   EXTRA_CMAKE  west build の -- 以降に足す引数（例: EXTRA_CMAKE='-DEXTRA_CXXFLAGS=-DLONG_TEXT_SIZE=1500'）
 #   WS        west のワークスペース（既定 ~/mros-z_ws）  VENV  venv の activate（既定 ~/zephyrproject/.venv/bin/activate）
 # 終了コード: 0=合格、1=不合格（ログに期待する文字列が無い）、2=ビルド・書き込み・準備の失敗
@@ -55,6 +56,8 @@ CAT_PID="" PEER_PID=""
 cleanup() {
 	[ -n "$CAT_PID" ] && kill "$CAT_PID" 2>/dev/null
 	[ -n "$PEER_PID" ] && kill "$PEER_PID" 2>/dev/null
+	# ssh を止めても、orin 側のプロセスは残ることがある。PEER_KILL があれば実行する
+	[ -n "${PEER_KILL:-}" ] && bash -c "$PEER_KILL" >/dev/null 2>&1
 }
 trap cleanup EXIT
 
@@ -81,6 +84,11 @@ if [ "$SKIP" -eq 0 ]; then
 		{ echo "書き込み失敗（/tmp/hw_test_flash.log）"; tail -20 /tmp/hw_test_flash.log; exit 2; }
 fi
 
+# 書き込み後のログだけで判定する（ビルド中は、前のファームが動いているため）
+START=$(stat -c %s "$LOG")
+sleep 1
+AFTER="$LOG.after"
+
 if [ -n "${PEER_CMD:-}" ]; then
 	echo "== peer: $PEER_CMD"
 	bash -c "$PEER_CMD" >/tmp/hw_test_peer.log 2>&1 &
@@ -89,15 +97,17 @@ fi
 
 echo "== wait up to ${TIMEOUT}s for /$EXPECT/"
 for _ in $(seq "$TIMEOUT"); do
-	grep -aEq "$EXPECT" "$LOG" && break
+	tail -c +$((START + 1)) "$LOG" >"$AFTER"
+	grep -aEq "$EXPECT" "$AFTER" && break
 	sleep 1
 done
+tail -c +$((START + 1)) "$LOG" >"$AFTER"
 
 echo "== log (tail)"
-tail -n 15 "$LOG" | tr -d '\r'
-if grep -aEq "$EXPECT" "$LOG"; then
-	echo "RESULT: PASS ($SAMPLE) log=$LOG"
+tail -n 15 "$AFTER" | tr -d '\r'
+if grep -aEq "$EXPECT" "$AFTER"; then
+	echo "RESULT: PASS ($SAMPLE) log=$LOG after=$AFTER"
 	exit 0
 fi
-echo "RESULT: FAIL ($SAMPLE) log=$LOG"
+echo "RESULT: FAIL ($SAMPLE) log=$LOG after=$AFTER"
 exit 1
