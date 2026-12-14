@@ -17,7 +17,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 
 | 区分 | 内容 |
 |---|---|
-| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 21 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
+| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 22 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
 | Topic | `String`、`Float32`、`UInt16`、`Twist`、`Pose`、`Image`、`Imu` など（`.msg` から生成） |
 | Service / Action | Service（Server / Client）、Action（Server / Client）。公式サンプルを無修正でビルド（`ros2_talker`、`ros2_listener`、`ros2_action_server` ほか） |
 | 実行 | Timer、`SingleThreadedExecutor`、`spin` |
@@ -34,7 +34,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 | `pub_twist` | `workspace/pub_twist` | 実機確認済み |
 | `sub_pose` | `workspace/sub_pose` | 実機確認済み |
 | `pub_image` | `workspace/pub_image` | 実機確認済み（mono8、32x24） |
-| `pub_long_string_sub_crc` | - | 未対応。今後実機確認を行う |
+| `pub_long_string_sub_crc` | `workspace/pub_long_string_sub_crc` | 実機確認済み（4343 バイトの String を分割して publish、orin の `host/sub_long_string_pub_crc.py` が返す CRC32 と一致。`CONFIG_NET_BUF_TX_COUNT=160` が必要） |
 | `mturtle_teleop` | - | 未対応。今後実機確認を行う |
 | `mturtle_teleop_joy` | - | 未対応。今後実機確認を行う |
 | `pub_camera_image` | - | 未対応。今後実機確認を行う |
@@ -118,7 +118,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` の全サンプル 19 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` の全サンプル 20 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
