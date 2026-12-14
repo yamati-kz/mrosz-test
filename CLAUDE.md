@@ -27,7 +27,8 @@ tools/hw_sweep.sh <sample> -a '-DEXTRA_CXXFLAGS=-DX={}' -B "LO HI" -r 50   # 成
 - 判定は**書き込み後のログだけ**で行う（ビルド中は前のファームが動いている）。ログは `/tmp/hw_test_*.log`。
 - 終了コードは、0=PASS、1=FAIL、2=ビルド・書き込み・準備の失敗。
 - サンプルの orin 側の相手役は、`workspace/<sample>/host/` にある（例: `pub_long_string_sub_crc`）。無いものは `ros2 topic echo` や `ros2 topic pub` で代用する。
-- 書き込みは `west flash -r openocd`。ビルドは必ず venv を有効にした状態で行う（`hw_test.sh` が行う）。
+- 書き込みは `west flash -r openocd`。ビルドは必ず venv を有効にした状態で行う。`hw_test.sh` は自分の中で有効にするので、プロンプトは変わらない。
+- `west` を手で実行するときは、先に `source ~/zephyrproject/.venv/bin/activate` を実行し、`~/mros-z_ws` で行う（プロンプトの先頭に `(.venv)` が付けば有効）。コマンドごとに別のシェルで動く場合は、1 つのコマンドの中で `source ... && west ...` とつなぐ。
 
 ## 修正と再試験のループ
 
