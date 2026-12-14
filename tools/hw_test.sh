@@ -15,6 +15,7 @@
 #   PEER_CMD  マイコンの相手役（orin 側）を起動するコマンド。例:
 #             PEER_CMD='ssh orin ". /opt/ros/jazzy/setup.bash; export RMW_IMPLEMENTATION=rmw_zenoh_cpp; ros2 topic pub -r 1 /to_stm std_msgs/msg/String \"{data: hi}\""'
 #             指定すると、書き込み後にバックグラウンドで起動し、終了時に止める。
+#   EXTRA_CMAKE  west build の -- 以降に足す引数（例: EXTRA_CMAKE='-DEXTRA_CXXFLAGS=-DLONG_TEXT_SIZE=1500'）
 #   WS        west のワークスペース（既定 ~/mros-z_ws）  VENV  venv の activate（既定 ~/zephyrproject/.venv/bin/activate）
 # 終了コード: 0=合格、1=不合格（ログに期待する文字列が無い）、2=ビルド・書き込み・準備の失敗
 set -u
@@ -73,7 +74,7 @@ CAT_PID=$!
 if [ "$SKIP" -eq 0 ]; then
 	echo "== build: $SAMPLE ($BOARD, $LOCATOR)"
 	west build -p always -b "$BOARD" "mros-z/workspace/$SAMPLE" -- \
-		-DCONFIG_MROS_Z_LOCATOR="\"$LOCATOR\"" >/tmp/hw_test_build.log 2>&1 ||
+		-DCONFIG_MROS_Z_LOCATOR="\"$LOCATOR\"" ${EXTRA_CMAKE:-} >/tmp/hw_test_build.log 2>&1 ||
 		{ echo "ビルド失敗（/tmp/hw_test_build.log）"; tail -20 /tmp/hw_test_build.log; exit 2; }
 	echo "== flash"
 	west flash -r openocd >/tmp/hw_test_flash.log 2>&1 ||
