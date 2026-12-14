@@ -211,6 +211,40 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 
 コンソールに `[INFO] [mros_z_node]: I heard: 'hello from orin'` が表示される。
 
+## ルータとの接続の維持（lease、#42）
+
+ボードの zenoh-pico は、ルータから lease の間に何も受信しないと、接続が切れたと判断して閉じ、再接続する。
+
+| 側 | lease | keepalive |
+|---|---|---|
+| rmw_zenohd（rmw_zenoh_cpp 0.2.13 の既定） | 60000 ms | `keep_alive: 2` → 30 秒ごと |
+| zenoh-pico 1.8.0 の既定（`Z_TRANSPORT_LEASE`） | 10000 ms | 約 3.3 秒ごと |
+
+zenoh-pico は、接続のときに自分とルータの lease の小さいほうを使う。既定のままだと、ルータが 30 秒ごとにしか送らないのに 10 秒で判断するため、セッションが 20〜30 秒ごとに切れて再接続していた（[#42](https://github.com/yamati-kz/mrosz-test/issues/42)。再接続の途中で `abort()` することもあった）。
+
+そこで、mros-z の Kconfig `CONFIG_MROS_Z_ZENOH_LEASE_MS`（既定 60000）で、ボードの lease を設定できるようにした。
+
+- しくみ: zenoh-pico の Zephyr 用ビルドでは、この値は生成済みのヘッダ `include/zenoh-pico/config.h` に直接書かれていて、外から変えられない。mros-z の `CMakeLists.txt` が、このヘッダの設定の部分から `Z_TRANSPORT_LEASE` の行だけを置き換えた `zenoh_generic_config.h` をビルドディレクトリ（`build/mros_z_generated/`）に作り、`ZENOH_GENERIC` を定義して読ませる。zenoh-pico 本体（fork）は変えていない。`ZENOH_GENERIC` が効くのは `config.h` だけで、プラットフォームは Zephyr のまま
+- 副作用: 本当の切断の検知は、ルータが応答しなくなってから最大で lease の時間（60 秒）かかる。TCP が切れた場合（ルータの再起動など）は、keepalive の送信の失敗で数秒で検知する
+- ルータの keepalive を短くする場合（ルータの設定を変える場合）は、`-DCONFIG_MROS_Z_ZENOH_LEASE_MS=10000` などで戻せる
+
+zenoh-pico のログ（lease 切れは `Closing session because it has expired after ...ms`）は、次のビルドオプションで出る（出力先を `printk` にしないと出ない）。
+
+```bash
+west build ... -- -DEXTRA_CFLAGS="-DZENOH_DEBUG=2 -DZENOH_LOG_PRINT=printk"
+```
+
+### 実機での確認（2026-12-15、NUCLEO-H743ZI2 と orin、lease 60000）
+
+| 試験 | 結果 |
+|---|---|
+| mturtle_teleop_joy（`feature/mturtle-teleop-joy` のサンプル）を約 12 分。orin の購読者を 20 秒起動・5 秒停止を 28 回 | lease 切れ 0 回、`abort()` 0 回。受信は毎回 10 秒あたり 100〜101 通。lease 10000 では、同じ試験で 75 秒〜6 分半で `abort()` していた |
+| rmw_zenohd を 40 秒止めて（SIGSTOP）から終わらせ、systemd に起動し直させる（5 回） | 5 回とも、数秒で切断を検知して再接続し、その後の購読者が 20 秒で 201 通を受信。`abort()` 0 回 |
+| pub_string、mturtle_teleop を各 2 分（lease 60000 と 10000 で比較） | 受信数は同じ（pub_string 121 通、mturtle_teleop は cmd_vel 33 通と `TURTLE MOVED`）。ルータから見たボードの接続は、60000 では 2 分間 1 本のまま、10000 では約 30 秒ごとに張り直し |
+| client_add_two_ints を 2 分（同上） | どちらも 122 回成功、失敗 0 回（応答を毎秒受け取るので、10000 でも切れなかった） |
+
+まだ確かめていないこと: 再接続の途中の `abort()`（zenoh-pico の assert）そのものは直していない。lease 60000 で再接続が起きにくくなったが、再接続を何十回も繰り返したときに起きないかは未確認。
+
 ## 確認結果
 
 - `pub_string`: `ros2 topic echo /chatter` で受信できた
@@ -227,6 +261,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | openocd で `read_memory ... failed` | 表示されても `wrote ... bytes` と起動ログが出れば書き込めている |
 | `net_dhcpv4_start` の incompatible pointer type | `net_if.h` を `dhcpv4.h` より先に include する（修正済み） |
 | `ros2 topic echo` の Ctrl+C で `rcl_shutdown already called` | 終了時のメッセージで、受信には影響なし |
+| 20〜30 秒ごとに再接続する（zenoh-pico のログに `Closing session because it has expired after 10000ms`） | ボードの lease がルータの keepalive の間隔より短い。`CONFIG_MROS_Z_ZENOH_LEASE_MS`（既定 60000）を確認する（「ルータとの接続の維持」） |
 
 ## 残作業（初期の確認項目）
 
