@@ -41,6 +41,7 @@ jobs:
           - sub_uint16
           - pub_twist
           - mturtle_teleop
+          - mturtle_teleop_joy
           - sub_pose
           - pub_image
           - pub_imu

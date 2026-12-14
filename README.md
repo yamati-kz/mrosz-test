@@ -17,7 +17,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 
 | 区分 | 内容 |
 |---|---|
-| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 23 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
+| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 24 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
 | Topic | `String`、`Float32`、`UInt16`、`Twist`、`Pose`、`Image`、`Imu` など（`.msg` から生成） |
 | Service / Action | Service（Server / Client）、Action（Server / Client）。公式サンプルを無修正でビルド（`ros2_talker`、`ros2_listener`、`ros2_action_server` ほか） |
 | 実行 | Timer、`SingleThreadedExecutor`、`spin` |
@@ -36,7 +36,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 | `pub_image` | `workspace/pub_image` | 実機確認済み（mono8、32x24） |
 | `pub_long_string_sub_crc` | `workspace/pub_long_string_sub_crc` | 実機確認済み（4343 バイトの String を分割して publish、orin の `host/sub_long_string_pub_crc.py` が返す CRC32 と一致。`CONFIG_NET_BUF_TX_COUNT=160` が必要） |
 | `mturtle_teleop` | `workspace/mturtle_teleop` | 実機確認済み（シリアルのキー入力で `/turtle1/cmd_vel` に Twist を publish。orin の標準の `turtlesim` で亀が動くことを確認） |
-| `mturtle_teleop_joy` | - | 未対応。今後実機確認を行う |
+| `mturtle_teleop_joy` | `workspace/mturtle_teleop_joy` | 作業中。コンソールモードのキー操作で、orin の `turtlesim` の亀が動くことは実機で確認した。ただし数分で `abort()` する（下の「既知の問題」）。ジョイスティック（アナログ入力）の実際の操作は未確認 |
 | `pub_camera_image` | - | 未対応。今後実機確認を行う |
 
 mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`cpp_check`、`ros2_*`。
@@ -118,7 +118,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` の全サンプル 23 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` の全サンプル 24 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -449,6 +449,46 @@ tools/hw_test.sh mturtle_teleop -s 'iiiijjq,kxuoml.ec' -e "currently: speed 0.49
 | 速さの変更 | `q` `x` `e` `c` の後の表示が `speed 0.4950 / turn 1.0890` で、計算どおり |
 
 注: orin 側の購読が立ち上がる前にキーを送ると、最初の数回の cmd_vel が届かなかった（購読が始まった後は取りこぼしなし。18 回中 18 回）。そのため `SEND_DELAY=10` で、キーを送る前に待つ。
+
+## mturtle_teleop_joy（mros2-mbed と同じサンプル）
+
+ボードの A0 / A1 につないだアナログのジョイスティック（mros2-mbed では Grove - Thumb Joystick）を 100 ms ごとに読み、`/turtle1/cmd_vel` へ `geometry_msgs/msg/Twist` を publish する。ROS 2 の `/joy`（`sensor_msgs/Joy`）は使わない。
+
+- `linear.x = 10 * (A0 - 起動時の A0)`、`angular.z = 10 * (A1 - 起動時の A0)`（中心値に A0 の初期値を両軸で使うのは、元のサンプルと同じ）
+- シリアルでキーを押すと「コンソールモード」になり、キーで決めた値を publish し続ける。`q` でジョイスティックのモードに戻る
+
+| キー（コンソールモード） | 動作 |
+|---|---|
+| `w` / `x` | 前進 / 後退（linear.x = ±0.5、angular.z = 0） |
+| `a` / `d` | 左 / 右に回転（angular.z = ±1.0。linear.x はそのまま） |
+| `s` | 停止 |
+| `q` | 停止して、ジョイスティックのモードに戻る |
+
+NUCLEO-H743ZI2 のピン（`boards/nucleo_h743zi.overlay`）: Arduino A0 = PA3（ADC1_INP15）、A1 = PC0（ADC1_INP10）。Ethernet のピンとは重ならない。
+
+```bash
+west build -p always -b nucleo_h743zi mros-z/workspace/mturtle_teleop_joy -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+picocom -q -b 115200 /dev/ttyACM0   # コンソールモードのキーはここで押す
+```
+
+ROS 2 側（`rmw_zenohd` を起動した状態で）は `ros2 run turtlesim turtlesim_node`。確認用に `workspace/mturtle_teleop_joy/host/watch_cmd_vel.py` がある（受信の周期・間隔、コンソールモードの値が変わったときの亀の移動量を表示する）。
+
+- キーは、コンソールの UART を `uart_poll_in()` で読む（元の `poll(fds, 1, 0)` と同じく、待たない）。100 ms の間に届いたキーは、届いた順にすべて処理する
+- mros2-mbed との差分: 動作の確認用に、モードの切り替えとキー操作、publish 100 回（約 10 秒）ごとの状態をログに出す。ノード名は `mros_z_node`
+- ジョイスティックをつながないと、A0 / A1 の値が揺れる（入力が浮いている）ため、ジョイスティックのモードでも亀がゆっくり動く。コンソールモードにすれば止まる
+
+### 実機で確認したこと（2026-12-14、NUCLEO-H743ZI2 と orin）
+
+- コンソールモード: `s` を 3 秒 → 亀の移動 0.000、`w` を 3 秒 → 1.544 移動・向きの変化 0.000（0.5 × 約 3 秒で計算どおり）。`w` `a` `d` `s` `x` `q` の値が orin に届いた
+- publish の周期: 10.05 Hz、受信間隔の最大 100〜102 ms（10 秒ごとの集計で、欠落なし）
+- 未確認: 実際のジョイスティック（A0 / A1）を動かしての操作（スティックが手元に無いため）
+
+### 既知の問題（未解決）
+
+- 数分（75 秒〜6 分半）で `abort()` → `ZEPHYR FATAL ERROR 4` で止まる。落ちるのは zenoh-pico の lease タスクで、自動再接続（`_z_reopen`）の途中の `assert()` の失敗（picolibc の `__assert_no_args` から呼ばれていた）
+- その前提として、セッションが 20〜30 秒ごとに `Closing session because it has expired after 10000ms`（lease 切れ）になり、再接続を繰り返している。`mturtle_teleop` でも、orin 側にノードが無い状態でも起きるので、このサンプル固有ではない。原因は調査中
 
 ## メッセージ型の追加（String 以外）
 

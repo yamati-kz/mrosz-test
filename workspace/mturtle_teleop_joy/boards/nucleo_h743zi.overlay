@@ -1,0 +1,33 @@
+/*
+ * ジョイスティック（Grove - Thumb Joystick など、アナログ出力 2 軸）の入力
+ *   Arduino A0 = PA3 = ADC1_INP15（前後: linear.x）
+ *   Arduino A1 = PC0 = ADC1_INP10（左右: angular.z）
+ * どちらも Ethernet（RMII）のピンとは重ならない。
+ */
+/ {
+	zephyr,user {
+		io-channels = <&adc1 15>, <&adc1 10>;
+	};
+};
+
+&adc1 {
+	pinctrl-0 = <&adc1_inp15_pa3 &adc1_inp10_pc0>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@f {
+		reg = <15>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+
+	channel@a {
+		reg = <10>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+};
