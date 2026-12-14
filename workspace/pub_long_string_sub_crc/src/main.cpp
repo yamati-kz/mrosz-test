@@ -56,7 +56,11 @@ static const char long_text[] =
 	;
 
 /* mros2-mbed と同じく、全体の 1/4（約 4 KB）を送る。バッチサイズ（既定 2 KB 前後）より大きいので分割される */
+#ifdef LONG_TEXT_SIZE /* 切り分け用: west build ... -DEXTRA_CXXFLAGS=-DLONG_TEXT_SIZE=1500 */
+static const size_t text_size = LONG_TEXT_SIZE;
+#else
 static const size_t text_size = sizeof(long_text) / 4;
+#endif
 
 class LongStringCrc : public rclcpp::Node {
 public:

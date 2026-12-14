@@ -315,7 +315,10 @@ static int publish_payload(mros_z_publisher_t *pub, z_owned_bytes_t *payload)
 	opts.encoding = z_move(encoding);
 	opts.attachment = z_move(attachment);
 
-	if (z_publisher_put(z_loan(pub->pub), z_move(*payload), &opts) < 0) {
+	ret = z_publisher_put(z_loan(pub->pub), z_move(*payload), &opts);
+	if (ret < 0) {
+		/* zenoh-pico のエラーコード（utils/result.h）を残す。-98 NO_SPACE、-100 TX_FAILED など */
+		printk("[WARN] [mros_z]: z_publisher_put failed: zenoh err %d\n", ret);
 		return -EIO;
 	}
 	pub->seq++;
