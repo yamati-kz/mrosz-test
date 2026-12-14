@@ -34,7 +34,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 | `pub_twist` | `workspace/pub_twist` | 実機確認済み |
 | `sub_pose` | `workspace/sub_pose` | 実機確認済み |
 | `pub_image` | `workspace/pub_image` | 実機確認済み（mono8、32x24） |
-| `pub_long_string_sub_crc` | `workspace/pub_long_string_sub_crc` | 実装済み・実機未確認（約 4 KB の String を publish、orin の `host/sub_long_string_pub_crc.py` が CRC32 を返す） |
+| `pub_long_string_sub_crc` | `workspace/pub_long_string_sub_crc` | 実機確認済み（4343 バイトの String を分割して publish、orin の `host/sub_long_string_pub_crc.py` が返す CRC32 と一致。`CONFIG_NET_BUF_TX_COUNT=160` が必要） |
 | `mturtle_teleop` | - | 未対応。今後実機確認を行う |
 | `mturtle_teleop_joy` | - | 未対応。今後実機確認を行う |
 | `pub_camera_image` | - | 未対応。今後実機確認を行う |
