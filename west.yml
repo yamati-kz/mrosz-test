@@ -9,8 +9,8 @@ manifest:
   remotes:
     - name: zephyrproject-rtos
       url-base: https://github.com/zephyrproject-rtos
-    - name: takasehideki
-      url-base: https://github.com/takasehideki
+    - name: eclipse-zenoh
+      url-base: https://github.com/eclipse-zenoh
 
   projects:
     - name: zephyr
@@ -18,11 +18,13 @@ manifest:
       revision: v4.4.0
       import: true          # 容量が気になる場合は name-allowlist で絞る（要検証）
 
-    # 試作（zenoh_zephyr_litex）と同じ fork / リビジョン。
-    # rmw_zenoh 連携で見つかった問題への修正を含む。
+    # 本家の 1.10.2（2026-10-28）。以前は試作（zenoh_zephyr_litex）と同じ fork
+    # （takasehideki/zenoh-pico の 1.8.0_patch、1193d97a）を使っていた。fork の修正
+    # （pthread のスタックの再利用）と同じものは、本家の 1.10.2 に入っている。
+    # 1.8.0 に戻す場合の注意は patches/zenoh-pico-1.8.0/README.md を参照
     - name: zenoh-pico
-      remote: takasehideki
-      revision: 1193d97a4d2e08e18df609e3f0bdcc4ab36f47e0
+      remote: eclipse-zenoh
+      revision: 6a881c21dad1f778d0529eb9f297bea339016526  # 1.10.2
       path: modules/lib/zenoh-pico
 
   self:

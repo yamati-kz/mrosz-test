@@ -581,3 +581,22 @@
   - 未確認: 起動の競争で 1.10.2 のほうが失敗しやすいかどうか（1.10.2 で 3 回中 1 回、1.8.0 で 1 回中 0 回で、比べるには回数が足りない）
   - サイズ（pub_string）: FLASH 220,656 → 226,468 B（+5.8 KB）、RAM 326,908 B（同じ）
 - 後片付け: zenoh-pico を 1193d97a に戻した。orin の rmw_zenohd は active、試験で起動したプログラムは残っていない
+
+## zenoh-pico 1.10.2 への移行（2026-12-15、ブランチ feature/zenoh-pico-1.10.2）
+
+- 依頼: 「その内容で移行の PR まで進めて！fork の持ち主への提案資料（1.8.0_patch への修正は不要になるけれども1.8.0を使う際には有益なのでなにかの形で残したい」
+- ブランチは `investigate/zenoh-pico-upgrade`（調査の NOTES を含む）から作った
+- 変更:
+  - `west.yml`: zenoh-pico を本家 eclipse-zenoh/zenoh-pico の 1.10.2（6a881c21）に
+  - `Kconfig`: `MROS_Z` が、1.10.2 で既定が無効の 12 の機能と `NET_CONTEXT_RCVTIMEO` を `select` する。`ZENOH_PICO_TRANSPORT_LEASE` の既定を `MROS_Z_ZENOH_LEASE_MS` にする（mros-z の Kconfig の末尾で、同じ名前の項目に default を足す）
+    - 判断: 機能は 23 の prj.conf に書くのでなく、Kconfig の `select` にした。rmw_zenoh と話すのに要る機能なので、サンプルごとに書き忘れる余地をなくすため
+    - 判断: `CONFIG_MROS_Z_ZENOH_LEASE_MS` は残した（#43 からの使い方を変えない）
+  - `CMakeLists.txt`: 1.8.0 用の `zenoh_generic_config.h` の生成を外し、2 つの lease の値が違えばビルドを止める確認だけにした
+  - 23 の `prj.conf` の参照先の URL を 1.10.2 に
+  - `patches/zenoh-pico-1.8.0/`: 1.8.0 向けの修正（`_z_reopen` の patch）、fork の持ち主への提案文（英語、未提出）、1.8.0 に戻す場合の注意（日本語）
+  - README: 版の表、lease の節（しくみ、RCVTIMEO、1.10.2 の実機の結果）
+- 確認（PC）:
+  - pub_string をビルド → `CONFIG_ZENOH_PICO_TRANSPORT_LEASE=60000`、12 の機能と `CONFIG_NET_CONTEXT_RCVTIMEO=y` が有効。警告 0
+  - `-DCONFIG_MROS_Z_ZENOH_LEASE_MS=30000` → zenoh-pico の lease も 30000。`-DCONFIG_ZENOH_PICO_TRANSPORT_LEASE=20000` だけを指定 → 意図どおりビルドが止まる
+  - `sh tests/host/run.sh` 合格、`tests/zephyr/c_api` のビルド成功（警告 0）
+- 実機（このブランチの設定のまま、追加の conf なし）: 実行中（`~/mros-z_ws/notes_logs/migrate_1102_20261215/`）

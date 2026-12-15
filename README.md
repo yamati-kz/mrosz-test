@@ -45,7 +45,7 @@ mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）�
 
 - ボード: ST NUCLEO-H743ZI2（Zephyr v4.4.0）、ネットワークは NEC Aterm WR8700N でルータ側の固定 IP
 - ROS 2 側: Jetson Orin Nano（ROS 2 Jazzy、`rmw_zenoh_cpp` 0.2.13）
-- Zenoh: マイコン側 zenoh-pico 1.8.0、ROS 2 側 zenoh-c 1.10.1（詳細は「動作確認の構成」）
+- Zenoh: マイコン側 zenoh-pico 1.10.2、ROS 2 側 zenoh-c 1.10.1（詳細は「動作確認の構成」）
 - ビルド用 PC と ROS 2 用 PC は、Ubuntu 24.04 LTS
 
 ### 今後の課題
@@ -138,18 +138,18 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ビルド用 PC | Ubuntu（x86） |
 | ROS 2 側 | Jetson Orin（ARM）、ROS 2 Jazzy |
 
-Zenoh 関連のバージョン（2026-12-09 時点）:
+Zenoh 関連のバージョン（2026-12-15 時点）:
 
 | 側 | Zenoh の実装 | バージョン |
 |---|---|---|
-| NUCLEO-H743ZI2 | zenoh-pico | 1.8.0 |
+| NUCLEO-H743ZI2 | zenoh-pico | 1.10.2 |
 | Jetson Orin Nano | zenoh-c（`rmw_zenoh_cpp` 0.2.13 経由） | 1.10.1 |
 
 詳細（コミットとパッケージの版）:
 
 | 側 | 項目 | バージョン |
 |---|---|---|
-| マイコン | zenoh-pico | 1.8.0（コミット `1193d97`） |
+| マイコン | zenoh-pico | 1.10.2（本家 eclipse-zenoh/zenoh-pico、コミット `6a881c2`）。2026-12-15 までは fork（takasehideki/zenoh-pico の `1.8.0_patch`、`1193d97`）の 1.8.0 |
 | ROS 2（orin、arm64） | `ros-jazzy-rmw-zenoh-cpp`（ルータ `rmw_zenohd` を含む） | `0.2.13-1noble.20261105.104459` |
 | ROS 2（orin、arm64） | `ros-jazzy-zenoh-cpp-vendor` | `0.2.13-1noble.20261104.160025` |
 
@@ -218,13 +218,15 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | 側 | lease | keepalive |
 |---|---|---|
 | rmw_zenohd（rmw_zenoh_cpp 0.2.13 の既定） | 60000 ms | `keep_alive: 2` → 30 秒ごと |
-| zenoh-pico 1.8.0 の既定（`Z_TRANSPORT_LEASE`） | 10000 ms | 約 3.3 秒ごと |
+| zenoh-pico の既定（1.10.2 は `CONFIG_ZENOH_PICO_TRANSPORT_LEASE`、1.8.0 は `Z_TRANSPORT_LEASE`） | 10000 ms | 約 3.3 秒ごと |
 
 zenoh-pico は、接続のときに自分とルータの lease の小さいほうを使う。既定のままだと、ルータが 30 秒ごとにしか送らないのに 10 秒で判断するため、セッションが 20〜30 秒ごとに切れて再接続していた（[#42](https://github.com/yamati-kz/mrosz-test/issues/42)。再接続の途中で `abort()` することもあった）。
 
 そこで、mros-z の Kconfig `CONFIG_MROS_Z_ZENOH_LEASE_MS`（既定 60000）で、ボードの lease を設定できるようにした。
 
-- しくみ: zenoh-pico の Zephyr 用ビルドでは、この値は生成済みのヘッダ `include/zenoh-pico/config.h` に直接書かれていて、外から変えられない。mros-z の `CMakeLists.txt` が、このヘッダの設定の部分から `Z_TRANSPORT_LEASE` の行だけを置き換えた `zenoh_generic_config.h` をビルドディレクトリ（`build/mros_z_generated/`）に作り、`ZENOH_GENERIC` を定義して読ませる。zenoh-pico 本体（fork）は変えていない。`ZENOH_GENERIC` が効くのは `config.h` だけで、プラットフォームは Zephyr のまま
+- しくみ: mros-z の Kconfig が、zenoh-pico の `CONFIG_ZENOH_PICO_TRANSPORT_LEASE` の既定を `CONFIG_MROS_Z_ZENOH_LEASE_MS` の値にする。設定するのは `CONFIG_MROS_Z_ZENOH_LEASE_MS` だけにする（2 つの値が違うと、ビルドを止める）
+  - zenoh-pico 1.8.0 のときは、lease が生成済みのヘッダ `include/zenoh-pico/config.h` に直接書かれていたため、mros-z の CMake が `Z_TRANSPORT_LEASE` の行だけを置き換えたヘッダを作っていた（#43）。1.10.2 では不要になった
+- 受信のタイムアウト（`CONFIG_NET_CONTEXT_RCVTIMEO`）: mros-z の Kconfig が有効にする。zenoh-pico は TCP の受信に 100 ms のタイムアウト（`SO_RCVTIMEO`）を設定するが、Zephyr ではこのオプションが無いと設定が失敗し、zenoh-pico はそれを無視する。zenoh-pico 1.10.2 では受信・keepalive・lease の判定が 1 つのスレッドで順に動くので、受信がブロックしたままになると、ルータが応答しなくなっても lease で検知できなかった（実機で確認。1.8.0 は lease が別のスレッドだったので影響がなかった）
 - 副作用: ルータが応答しなくなってから切断を検知するまで、lease の 1〜2 倍（60〜120 秒）かかる。zenoh-pico（`src/transport/unicast/lease.c`）は、lease の周期ごとに「前の判定から何か受信したか」を見るだけなので、直前の判定の後に受信があると、次の判定まで切れない。TCP が切れた場合（ルータの再起動など）は、keepalive の送信の失敗か次の判定で、数秒〜十数秒で検知する（実機では、ルータの強制終了の 7〜8 秒後に検知した）
 - ルータの keepalive を短くする場合（ルータの設定を変える場合）は、`-DCONFIG_MROS_Z_ZENOH_LEASE_MS=10000` などで戻せる
 
@@ -234,7 +236,15 @@ zenoh-pico のログ（lease 切れは `Closing session because it has expired a
 west build ... -- -DEXTRA_CFLAGS="-DZENOH_DEBUG=2 -DZENOH_LOG_PRINT=printk"
 ```
 
-### 実機での確認（2026-12-15、NUCLEO-H743ZI2 と orin、lease 60000）
+### 実機での確認（zenoh-pico 1.10.2、2026-12-15、NUCLEO-H743ZI2 と orin、lease 60000）
+
+| 試験 | 結果 |
+|---|---|
+| rmw_zenohd を 130 秒止めて（SIGSTOP）から終わらせる（2 回、mturtle_teleop_joy） | 止めてから 104 秒後と 83 秒後に lease 切れを検知し、ルータが戻ってから 2〜8 秒で再接続。その後の購読者が 10 Hz で抜けなく受信。`abort()` 0 回。`CONFIG_NET_CONTEXT_RCVTIMEO` が無いと、130 秒の間 lease で検知できなかった |
+| lease 2000 で再接続を 40 回繰り返す（mturtle_teleop_joy、#42 の再現の条件） | `abort()` 0 回（1.8.0 では、再接続の途中の `assert` で止まることがあった。1.10.2 は再接続の作りが新しい） |
+| 23 サンプル（`tools/hw_test.sh`、相手役は orin） | 23 本とも合格（action_client_fibonacci は 1 回目だけ、相手役のサーバの起動直後に最初の goal が届かず、試し直しの 5 回はすべて合格） |
+
+### 実機での確認（zenoh-pico 1.8.0 のとき、2026-12-15、NUCLEO-H743ZI2 と orin、lease 60000）
 
 | 試験 | 結果 |
 |---|---|
@@ -243,7 +253,7 @@ west build ... -- -DEXTRA_CFLAGS="-DZENOH_DEBUG=2 -DZENOH_LOG_PRINT=printk"
 | pub_string、mturtle_teleop を各 2 分（lease 60000 と 10000 で比較） | 受信数は同じ（pub_string 121 通、mturtle_teleop は cmd_vel 33 通と `TURTLE MOVED`）。ルータから見たボードの接続は、60000 では 2 分間 1 本のまま、10000 では約 30 秒ごとに張り直し |
 | client_add_two_ints を 2 分（同上） | どちらも 122 回成功、失敗 0 回（応答を毎秒受け取るので、10000 でも切れなかった） |
 
-まだ確かめていないこと: 再接続の途中の `abort()`（zenoh-pico の assert）そのものは直していない。lease 60000 で再接続が起きにくくなったが、再接続を何十回も繰り返したときに起きないかは未確認。
+1.8.0 のときは、再接続の途中の `abort()`（zenoh-pico の assert）そのものは直していなかった（原因は #42 に記録、1.8.0 向けの修正案は `patches/zenoh-pico-1.8.0/`）。1.10.2 では再接続の作りが変わり、上の表のとおり起きていない。
 
 ## 確認結果
 
