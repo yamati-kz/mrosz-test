@@ -600,3 +600,17 @@
   - `-DCONFIG_MROS_Z_ZENOH_LEASE_MS=30000` → zenoh-pico の lease も 30000。`-DCONFIG_ZENOH_PICO_TRANSPORT_LEASE=20000` だけを指定 → 意図どおりビルドが止まる
   - `sh tests/host/run.sh` 合格、`tests/zephyr/c_api` のビルド成功（警告 0）
 - 実機（このブランチの設定のまま、追加の conf なし）: 実行中（`~/mros-z_ws/notes_logs/migrate_1102_20261215/`）
+- 18:0x〜18:38 **実機（このブランチの設定のまま、追加の conf なし）**（`~/mros-z_ws/notes_logs/migrate_1102_20261215/`）
+  - 23 サンプル（`all_branch/`）: 22 本 PASS、action_client_fibonacci が FAIL（最初の goal だけ `no response to send_goal`、その後 13 回成功）
+  - lease 2000 で購読者の出し入れ 40 回（`joy_repro/`、`CONFIG_ZENOH_PICO_TRANSPORT_LEASE=2000`、RCVTIMEO あり）: `abort()` 0 回、40 回とも 20 秒で 99〜101 通
+  - rmw_zenohd を 130 秒 SIGSTOP → SIGKILL × 3（`cut130/`）: lease 切れは止めてから 109、84、84 秒後（3 回とも検知）。SIGKILL から 8〜11 秒でボードの接続が戻り、購読は 10 Hz で抜けなし。abort 0、zenoh のエラー行 0
+  - CI（run 49499907526）: success
+- 18:4x〜19:03 **action_client_fibonacci の最初の goal の失敗を調べた**
+  - 時刻付きで単独に 12 回（相手役のサーバを書き込みの 1 秒後に起動）: 12 回とも最初の goal が成功（`ac_timing/`、`ac_timing2/`）
+    - 最初の 4 回は、終わりにサーバを止めた後の goal の `no response` を数えてしまい、失敗に見えた（スクリプトの誤り。最初の結果の行で判定するように直した）
+  - 失敗したのは 23 本を続けて回したとき（2 回）で、どちらも直前が ros2_action_server_not_composable（ボードが `/fibonacci` の Action Server）だった
+  - 仮説: 書き込みでボードをリセットすると、ルータは古いセッション（とその Server）を lease 切れか TCP の切断に気づくまで残す。新しいボードの Client は、古い Server を見つけて最初の goal を送り、返事が来ない
+  - 確かめ方（`ac_stale.sh`）: ボードを Action Server のファームにして 20 秒（orin の `ros2 action list` に `/fibonacci` が出る）→ Client のファームに書き換えて、orin のサーバを起動
+    - 1.10.2（このブランチ）: 3 回中 3 回、最初の goal が失敗（`ac_stale/`）
+    - 1.8.0（1193d97a + RCVTIMEO）: 3 回中 3 回、最初の goal が失敗（`ac_stale_180/`）
+  - 結論（実機で確認）: 1.10.2 で悪くなったのではなく、試験の順番による。1.8.0 の 23 本の試験で起きなかったのは、ビルドの時間で古いセッションが先に切れていたためと考えられる（推定）。README の「トラブル対処」に書いた
