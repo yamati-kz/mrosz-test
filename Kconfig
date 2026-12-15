@@ -53,8 +53,10 @@ config MROS_Z_ZENOH_LEASE_MS
 	  own default (10000 ms) the session expires and reconnects every
 	  20-30 s (Issue #42). The default here (60000) matches the router.
 
-	  A longer lease also delays the detection of a real disconnection
-	  (up to this value).
+	  A longer lease also delays the detection of a router that stops
+	  responding: zenoh-pico checks once per lease period whether anything
+	  was received since the previous check, so it takes between one and
+	  two lease periods (60-120 s with the default).
 
 	  mros-z applies it by generating zenoh_generic_config.h from
 	  zenoh-pico's include/zenoh-pico/config.h with only this value changed,
