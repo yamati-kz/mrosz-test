@@ -27,7 +27,9 @@ if(CONFIG_MROS_Z)
   # zenoh-pico 本体（fork）は変えない。版が変わっても、置き換える行が見つからなければビルドを止める。
   set(MROS_Z_ZENOH_CONFIG_H "${ZEPHYR_ZENOH_PICO_MODULE_DIR}/include/zenoh-pico/config.h")
   if(NOT EXISTS "${MROS_Z_ZENOH_CONFIG_H}")
-    message(FATAL_ERROR "mros-z: zenoh-pico config.h not found: ${MROS_Z_ZENOH_CONFIG_H}")
+    # zenoh-pico 1.9 以降は config.h をビルド時に生成し、lease は Kconfig（CONFIG_ZENOH_PICO_TRANSPORT_LEASE）で設定する
+    message(STATUS "mros-z: zenoh-pico generates config.h; use CONFIG_ZENOH_PICO_TRANSPORT_LEASE (investigation)")
+    return()
   endif()
   file(READ "${MROS_Z_ZENOH_CONFIG_H}" mros_z_zcfg)
   string(REGEX MATCH "#ifdef ZENOH_GENERIC\n#include <zenoh_generic_config.h>\n#else\n(.*)#endif /\\* ZENOH_GENERIC \\*/"

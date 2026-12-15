@@ -407,3 +407,84 @@
   - `zenoh-pico/`: 上のコミットを作ったローカルのクローン（`--shared`）
 - 提出はしていない。PR を出すには、yamati-kz で fork をさらに fork する必要がある（外部への操作なので、判断を待つ）
 - 13:16 PR は出さない（依頼による）。fork の fork も作らない。提案資料はローカルに置いたまま
+
+## 本家の新しい版（zenoh-pico 1.10.x）に移る案の調査（2026-12-15 13:xx〜、依頼による）
+
+- ブランチ: `investigate/zenoh-pico-upgrade`（origin/main の 3f081af から）。ログは `~/mros-z_ws/notes_logs/zenoh_pico_upgrade_20261215/`
+- **注意: 調査中は、zenoh-pico のモジュール（`~/mros-z_ws/modules/lib/zenoh-pico`）を本家の 1.10.2（6a881c21）に切り替えている。** 終わったら 1193d97a に戻す（`git -C ~/mros-z_ws/modules/lib/zenoh-pico checkout 1193d97a`、または `west update`）
+
+### 版の状況
+
+- 本家のリリース: 1.8.0（2026-03-13）、1.9.0（04-13）、1.10.0（08-14）、1.10.1（09-07）、**1.10.2（10-28、最新）**
+- **ルータ側**: orin の rmw_zenoh_cpp 0.2.13 は、zenoh-c **1.10.1** を使っている（`/opt/ros/jazzy/opt` の `zenohc.pc`）。ボードを 1.10.x にすると、ルータと版がそろう
+- **fork の差分**: fork の `1.8.0_patch` が本家 1.8.0 に足しているのは **1 コミットだけ**（1193d97a「fix(zephyr): reuse task stack slots for pthread tasks」）
+  - 内容: 再接続のたびにタスクのスタックの枠を使い捨てていて、枠を使い切ると範囲外のスタックを使ってしまう問題の修正
+  - **本家 1.10.2 の `src/system/zephyr/system.c` にも、同じ趣旨の修正が入っている**（`thread_stack_in_use[]`、`_z_zephyr_task_release_stack()`）
+- **再接続中の abort（#42 の判断 2）**: 本家 1.9.0 で再接続が作り直され、ビジーループは無くなっている（前の節）
+
+### 1.10.2 でのビルド（調査用の変更）
+
+- **lease の仕組み**: 1.10.2 では `include/zenoh-pico/config.h` が無くなり、ビルド時に Kconfig から生成する。lease も Kconfig `CONFIG_ZENOH_PICO_TRANSPORT_LEASE`（既定 10000）で設定できる。mROS Z の生成ヘッダの仕組み（#43）は要らなくなる
+  - 調査用に、mROS Z の `CMakeLists.txt` を、`config.h` が無ければ生成ヘッダの仕組みを飛ばすように変えた（このブランチだけ）
+- **機能の既定**: 1.10.2 の Zephyr 用 Kconfig では、1.8.0 の `config.h` で有効だった機能のうち **12 個が既定で無効**
+  - 対象: AUTO_RECONNECT、BATCHING、ENCODING_VALUES、FRAGMENTATION、INTEREST、LIVELINESS、MATCHING、MULTICAST_TRANSPORT、SESSION_CHECK、TCP_NODELAY、UNICAST_PEER、UNICAST_TRANSPORT
+  - そのままでは、liveliness の API と `z_encoding_application_cdr` が見つからずビルドできない
+  - これらを有効にする設定ファイル `zenoh_1_10.conf`（＋ lease 60000）を `-DEXTRA_CONF_FILE` で渡すと、pub_string のビルドが**警告 0 で通った**。生成された設定の機能は 1.8.0 とすべて同じになった（違いは、1.10 で無くなった `Z_FEATURE_PERIODIC_TASKS` だけ）
+  - **mROS Z の C のコードは変更なしでビルドできた**（API の変更による修正は不要だった。pub_string の時点）
+- 13:4x **全 23 サンプル（CI と同じ一覧）を 1.10.2 でビルド: 23 個ともビルドが通った**（`build_all_1.10.2.txt`）
+  - 警告は 22 サンプルで 0 件。cpp_check の 14 件は、zenoh-pico を使わないサンプルに `zenoh_1_10.conf` を渡したための Kconfig の警告で、試し方によるもの
+  - サイズ（pub_string、lease 60000）: FLASH は 1.8.0 の 220,520 B → 1.10.2 の 226,340 B（+5.8 KB、+2.6%）。RAM は 326,780 B で同じ
+- 13:5x 実機の試験を開始:
+  1. 基本の動作: pub_string、mturtle_teleop、client_add_two_ints を各 120 秒。前回の lease の比較と同じ相手・同じ操作（`hw_basic.sh`）
+  2. #42 の abort の再現試験: joy（assert の包み付き）、lease 2 秒、出し入れ 40 回（`joy_1.10.2_lease2000.elf`）
+- 14:05〜14:12 **基本の動作（1.10.2、lease 60000）: 3 サンプルとも合格、1.8.0 と同等**（ログ: `hw_<sample>/`）
+
+  | サンプル | 1.10.2 | 1.8.0（前回、lease 60000） |
+  |---|---|---|
+  | pub_string（`ros2 topic echo`） | publish 123、受信 120 | publish 125、受信 121 |
+  | mturtle_teleop（turtlesim、キー 4 回） | Twist 32、cmd_vel 33 行、`TURTLE MOVED` | 同じ |
+  | client_add_two_ints（`add_two_ints_server`） | 成功 121、失敗 0 | 成功 122、失敗 0 |
+
+  - 数の小さな違いは、接続までの時間の差（どちらも ros2 側の起動前の分を受け取れていない）
+  - どれも、ボードの接続は 2 分間 1 本のまま（「2 本」は、書き込み直後に前のファームの古い接続が残っていたもの）。abort・エラーなし
+- 14:1x #42 の abort の再現試験（1.10.2、lease 2 秒）を開始（`repro_up.sh 40 joy_repro`）
+- 14:12〜14:29 **#42 の abort の再現試験（1.10.2、lease 2 秒、出し入れ 40 回）: abort 0 回、40 回とも 100〜101 通を受信**（ログ: `joy_repro/`）
+  - ただし、切れ方が 1.8.0 と違った: lease 切れ（`expired`）は 0 回で、代わりに `Send keep alive failed.` が 101 回（約 22〜25 秒ごとに、2 秒おきに 2〜3 回続けて）。ルータが先に TCP を閉じていて、keepalive の送信の失敗で検知している。再接続の直後にまた切られることがある（1.8.0 で abort の引き金になっていたのと同じ状況）が、101 回とも回復した
+  - 1.10.2 の lease の判定（`src/transport/unicast/lease.c`）は、1.8.0 と同じ「lease の周期ごとに受信の有無を見る」形。タスクは executor（future）の上で動き、再接続中（`_Z_TRANSPORT_STATE_RECONNECTING`）は lease と keepalive のタスクが休む
+  - なぜ 1.10.2 ではルータが先に閉じるのかは調べていない。lease 2 秒は再現を速めるための人工的な条件なので、1.8.0 と単純には比べられない
+- 14:3x 実際の使い方に近い条件の試験を開始: 1.10.2 + lease 60 秒で、rmw_zenohd を SIGSTOP で 130 秒止めて再起動する × 5（`cut130.sh`、joy、zenoh-pico のログ付き）
+- 14:32〜14:47 **ルータを止める試験（1.10.2、lease 60 秒、SIGSTOP 130 秒 × 5）: 5 回とも再接続し、その後の購読者は 20 秒で 200〜201 通を受信。abort 0 回**（ログ: `cut130/`）
+  - **ただし 1.8.0 と大きく違った**:
+    - ルータが止まっている 130 秒の間に、**lease で 1 回も切れなかった**（1.8.0 では 5 回とも、SIGSTOP の 83〜103 秒後に lease で切れた）
+    - 切断に気づいたのは、SIGKILL の約 20 秒後の `Send keep alive failed.`。1.8.0 では数秒だった
+    - 再接続も、SIGKILL から約 21 秒かかった（ルータが戻った後）
+  - 推定（未確認）: 1.10.2 では lease・keepalive・read のタスクが executor の上で動く。ルータが読まない間に、TCP の送信（10 Hz の publish か keepalive）がブロックして、lease の判定が回らないのかもしれない
+  - 意味: ルータが応答しないまま TCP が切れない状況（ルータのハング、**ネットワークケーブルが抜けたとき**も同じ）で、1.10.2 は lease で気づけない可能性がある。TCP の再送のタイムアウトまで待つことになる
+- 14:4x zenoh-pico のモジュールを 1193d97a に戻した（作業ツリーの変更なし）。orin の rmw_zenohd は active（MainPID 118265、NRestarts=21）。ボードには 1.10.2 の joy（lease 60 秒）が入ったまま
+
+### 本家の新しい版に移る案のまとめ
+
+**確認済み**
+
+1. fork の唯一の修正（スタックの枠の再利用）と同じ趣旨の修正は、本家 1.10.2 に入っている（ソース）
+2. 本家 1.10.2 で、mROS Z の C/C++ のコードは**変更なしで全 23 サンプルがビルドできる**（必要なのは、Kconfig で 12 個の機能を有効にすることと、lease の設定の仕方の変更だけ）。FLASH は +5.8 KB（+2.6%）、RAM は同じ
+3. ルータ側（rmw_zenoh 0.2.13）は zenoh-c 1.10.1。1.10.2 にすると版がそろう
+4. 実機（1.10.2、H743 + orin）:
+   - pub_string、mturtle_teleop、client_add_two_ints は 1.8.0 と同等に動いた
+   - #42 の再現試験（lease 2 秒、40 回の出し入れ、再接続 101 回）で abort 0 回
+   - ルータの停止（130 秒 × 5）からも 5 回とも回復し、abort 0 回
+
+**未確認・リスク**
+
+- **ルータが応答しないまま TCP が切れないとき、lease で切れなかった（130 秒）**（1.8.0 では切れた）。ケーブルが抜けたときなどに、切断に気づくのが大きく遅れる可能性がある。原因は未調査
+- 強制終了の後の再接続が約 20 秒と、1.8.0（数秒）より遅い
+- lease 2 秒の条件では、1.8.0 と切れ方が違った（ルータが先に閉じる）。理由は未調査
+- 試したのは 3 サンプルの基本の動作と joy だけ。Action、Service Server、大きなメッセージ（fragmentation）、画像、長時間の動作は、1.10.2 では試していない
+- fork の `cqif-zephyr-1.10.1` ブランチとの違い（本家 1.10.2 にない修正があるか）は見ていない
+
+**移る場合の作業（案）**
+
+1. west.yml: zenoh-pico を本家 eclipse-zenoh/zenoh-pico の 1.10.2 にする（fork が要らなくなる）。または fork の `cqif-zephyr-1.10.1`
+2. mROS Z の Kconfig で、必要な 12 個の機能を `select` で有効にする（サンプルごとの prj.conf に書かずに済むように）
+3. lease: #43 の生成ヘッダの仕組みを外し、`CONFIG_ZENOH_PICO_TRANSPORT_LEASE=60000` にする（`CONFIG_MROS_Z_ZENOH_LEASE_MS` から渡す方法は要検討。int は `select` できない）
+4. 上の未確認の項目（特に、応答しないルータを lease で検知できない件）を調べてから移るのが安全
