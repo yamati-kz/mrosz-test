@@ -225,7 +225,7 @@ zenoh-pico は、接続のときに自分とルータの lease の小さいほ�
 そこで、mros-z の Kconfig `CONFIG_MROS_Z_ZENOH_LEASE_MS`（既定 60000）で、ボードの lease を設定できるようにした。
 
 - しくみ: zenoh-pico の Zephyr 用ビルドでは、この値は生成済みのヘッダ `include/zenoh-pico/config.h` に直接書かれていて、外から変えられない。mros-z の `CMakeLists.txt` が、このヘッダの設定の部分から `Z_TRANSPORT_LEASE` の行だけを置き換えた `zenoh_generic_config.h` をビルドディレクトリ（`build/mros_z_generated/`）に作り、`ZENOH_GENERIC` を定義して読ませる。zenoh-pico 本体（fork）は変えていない。`ZENOH_GENERIC` が効くのは `config.h` だけで、プラットフォームは Zephyr のまま
-- 副作用: 本当の切断の検知は、ルータが応答しなくなってから最大で lease の時間（60 秒）かかる。TCP が切れた場合（ルータの再起動など）は、keepalive の送信の失敗で数秒で検知する
+- 副作用: ルータが応答しなくなってから切断を検知するまで、lease の 1〜2 倍（60〜120 秒）かかる。zenoh-pico（`src/transport/unicast/lease.c`）は、lease の周期ごとに「前の判定から何か受信したか」を見るだけなので、直前の判定の後に受信があると、次の判定まで切れない。TCP が切れた場合（ルータの再起動など）は、keepalive の送信の失敗か次の判定で、数秒〜十数秒で検知する（実機では、ルータの強制終了の 7〜8 秒後に検知した）
 - ルータの keepalive を短くする場合（ルータの設定を変える場合）は、`-DCONFIG_MROS_Z_ZENOH_LEASE_MS=10000` などで戻せる
 
 zenoh-pico のログ（lease 切れは `Closing session because it has expired after ...ms`）は、次のビルドオプションで出る（出力先を `printk` にしないと出ない）。
