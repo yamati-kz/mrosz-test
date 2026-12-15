@@ -3,6 +3,25 @@ menuconfig MROS_Z
 	depends on ZENOH_PICO
 	# platform/mros_z-platform.cpp のビルドに、C++ コンパイラが必要
 	select CPP
+	# zenoh-pico 1.9 以降は、機能を Kconfig で選ぶ（既定は無効）。
+	# 1.8.0 の include/zenoh-pico/config.h で有効だったもののうち、サンプルの prj.conf で
+	# 指定していないものを、ここで有効にする（rmw_zenoh との接続、再接続、分割送信など）
+	select ZENOH_PICO_AUTO_RECONNECT
+	select ZENOH_PICO_BATCHING
+	select ZENOH_PICO_ENCODING_VALUES
+	select ZENOH_PICO_FRAGMENTATION
+	select ZENOH_PICO_INTEREST
+	select ZENOH_PICO_LIVELINESS
+	select ZENOH_PICO_MATCHING
+	select ZENOH_PICO_MULTICAST_TRANSPORT
+	select ZENOH_PICO_SESSION_CHECK
+	select ZENOH_PICO_TCP_NODELAY
+	select ZENOH_PICO_UNICAST_PEER
+	select ZENOH_PICO_UNICAST_TRANSPORT
+	# zenoh-pico は TCP の受信に SO_RCVTIMEO（100 ms）を設定する。Zephyr ではこれが無いと
+	# setsockopt が失敗し（zenoh-pico は無視する）、受信がブロックしたままになる。
+	# 1.9 以降は受信・keepalive・lease が 1 つのスレッドで動くので、ルータが黙ると lease の判定が止まる（#42）
+	select NET_CONTEXT_RCVTIMEO
 	help
 	  Lightweight runtime that lets Zephyr applications talk to ROS 2
 	  (rmw_zenoh) nodes over Zenoh.
@@ -58,9 +77,9 @@ config MROS_Z_ZENOH_LEASE_MS
 	  was received since the previous check, so it takes between one and
 	  two lease periods (60-120 s with the default).
 
-	  mros-z applies it by generating zenoh_generic_config.h from
-	  zenoh-pico's include/zenoh-pico/config.h with only this value changed,
-	  and by defining ZENOH_GENERIC (see CMakeLists.txt).
+	  mros-z passes it to zenoh-pico as the default of
+	  CONFIG_ZENOH_PICO_TRANSPORT_LEASE. Set only this option; the build
+	  stops if the two differ (see CMakeLists.txt).
 
 config MROS_Z_MAX_PUBLISHERS
 	int "Maximum number of publishers"
@@ -120,3 +139,7 @@ module-str = mros-z
 source "subsys/logging/Kconfig.template.log_config"
 
 endif # MROS_Z
+
+# zenoh-pico の lease の既定を、mros-z の設定にする（上の MROS_Z_ZENOH_LEASE_MS を参照）
+config ZENOH_PICO_TRANSPORT_LEASE
+	default MROS_Z_ZENOH_LEASE_MS if MROS_Z

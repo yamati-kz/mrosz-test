@@ -407,3 +407,210 @@
   - `zenoh-pico/`: 上のコミットを作ったローカルのクローン（`--shared`）
 - 提出はしていない。PR を出すには、yamati-kz で fork をさらに fork する必要がある（外部への操作なので、判断を待つ）
 - 13:16 PR は出さない（依頼による）。fork の fork も作らない。提案資料はローカルに置いたまま
+
+## 本家の新しい版（zenoh-pico 1.10.x）に移る案の調査（2026-12-15 13:xx〜、依頼による）
+
+- ブランチ: `investigate/zenoh-pico-upgrade`（origin/main の 3f081af から）。ログは `~/mros-z_ws/notes_logs/zenoh_pico_upgrade_20261215/`
+- **注意: 調査中は、zenoh-pico のモジュール（`~/mros-z_ws/modules/lib/zenoh-pico`）を本家の 1.10.2（6a881c21）に切り替えている。** 終わったら 1193d97a に戻す（`git -C ~/mros-z_ws/modules/lib/zenoh-pico checkout 1193d97a`、または `west update`）
+
+### 版の状況
+
+- 本家のリリース: 1.8.0（2026-03-13）、1.9.0（04-13）、1.10.0（08-14）、1.10.1（09-07）、**1.10.2（10-28、最新）**
+- **ルータ側**: orin の rmw_zenoh_cpp 0.2.13 は、zenoh-c **1.10.1** を使っている（`/opt/ros/jazzy/opt` の `zenohc.pc`）。ボードを 1.10.x にすると、ルータと版がそろう
+- **fork の差分**: fork の `1.8.0_patch` が本家 1.8.0 に足しているのは **1 コミットだけ**（1193d97a「fix(zephyr): reuse task stack slots for pthread tasks」）
+  - 内容: 再接続のたびにタスクのスタックの枠を使い捨てていて、枠を使い切ると範囲外のスタックを使ってしまう問題の修正
+  - **本家 1.10.2 の `src/system/zephyr/system.c` にも、同じ趣旨の修正が入っている**（`thread_stack_in_use[]`、`_z_zephyr_task_release_stack()`）
+- **再接続中の abort（#42 の判断 2）**: 本家 1.9.0 で再接続が作り直され、ビジーループは無くなっている（前の節）
+
+### 1.10.2 でのビルド（調査用の変更）
+
+- **lease の仕組み**: 1.10.2 では `include/zenoh-pico/config.h` が無くなり、ビルド時に Kconfig から生成する。lease も Kconfig `CONFIG_ZENOH_PICO_TRANSPORT_LEASE`（既定 10000）で設定できる。mROS Z の生成ヘッダの仕組み（#43）は要らなくなる
+  - 調査用に、mROS Z の `CMakeLists.txt` を、`config.h` が無ければ生成ヘッダの仕組みを飛ばすように変えた（このブランチだけ）
+- **機能の既定**: 1.10.2 の Zephyr 用 Kconfig では、1.8.0 の `config.h` で有効だった機能のうち **12 個が既定で無効**
+  - 対象: AUTO_RECONNECT、BATCHING、ENCODING_VALUES、FRAGMENTATION、INTEREST、LIVELINESS、MATCHING、MULTICAST_TRANSPORT、SESSION_CHECK、TCP_NODELAY、UNICAST_PEER、UNICAST_TRANSPORT
+  - そのままでは、liveliness の API と `z_encoding_application_cdr` が見つからずビルドできない
+  - これらを有効にする設定ファイル `zenoh_1_10.conf`（＋ lease 60000）を `-DEXTRA_CONF_FILE` で渡すと、pub_string のビルドが**警告 0 で通った**。生成された設定の機能は 1.8.0 とすべて同じになった（違いは、1.10 で無くなった `Z_FEATURE_PERIODIC_TASKS` だけ）
+  - **mROS Z の C のコードは変更なしでビルドできた**（API の変更による修正は不要だった。pub_string の時点）
+- 13:4x **全 23 サンプル（CI と同じ一覧）を 1.10.2 でビルド: 23 個ともビルドが通った**（`build_all_1.10.2.txt`）
+  - 警告は 22 サンプルで 0 件。cpp_check の 14 件は、zenoh-pico を使わないサンプルに `zenoh_1_10.conf` を渡したための Kconfig の警告で、試し方によるもの
+  - サイズ（pub_string、lease 60000）: FLASH は 1.8.0 の 220,520 B → 1.10.2 の 226,340 B（+5.8 KB、+2.6%）。RAM は 326,780 B で同じ
+- 13:5x 実機の試験を開始:
+  1. 基本の動作: pub_string、mturtle_teleop、client_add_two_ints を各 120 秒。前回の lease の比較と同じ相手・同じ操作（`hw_basic.sh`）
+  2. #42 の abort の再現試験: joy（assert の包み付き）、lease 2 秒、出し入れ 40 回（`joy_1.10.2_lease2000.elf`）
+- 14:05〜14:12 **基本の動作（1.10.2、lease 60000）: 3 サンプルとも合格、1.8.0 と同等**（ログ: `hw_<sample>/`）
+
+  | サンプル | 1.10.2 | 1.8.0（前回、lease 60000） |
+  |---|---|---|
+  | pub_string（`ros2 topic echo`） | publish 123、受信 120 | publish 125、受信 121 |
+  | mturtle_teleop（turtlesim、キー 4 回） | Twist 32、cmd_vel 33 行、`TURTLE MOVED` | 同じ |
+  | client_add_two_ints（`add_two_ints_server`） | 成功 121、失敗 0 | 成功 122、失敗 0 |
+
+  - 数の小さな違いは、接続までの時間の差（どちらも ros2 側の起動前の分を受け取れていない）
+  - どれも、ボードの接続は 2 分間 1 本のまま（「2 本」は、書き込み直後に前のファームの古い接続が残っていたもの）。abort・エラーなし
+- 14:1x #42 の abort の再現試験（1.10.2、lease 2 秒）を開始（`repro_up.sh 40 joy_repro`）
+- 14:12〜14:29 **#42 の abort の再現試験（1.10.2、lease 2 秒、出し入れ 40 回）: abort 0 回、40 回とも 100〜101 通を受信**（ログ: `joy_repro/`）
+  - ただし、切れ方が 1.8.0 と違った: lease 切れ（`expired`）は 0 回で、代わりに `Send keep alive failed.` が 101 回（約 22〜25 秒ごとに、2 秒おきに 2〜3 回続けて）。ルータが先に TCP を閉じていて、keepalive の送信の失敗で検知している。再接続の直後にまた切られることがある（1.8.0 で abort の引き金になっていたのと同じ状況）が、101 回とも回復した
+  - 1.10.2 の lease の判定（`src/transport/unicast/lease.c`）は、1.8.0 と同じ「lease の周期ごとに受信の有無を見る」形。タスクは executor（future）の上で動き、再接続中（`_Z_TRANSPORT_STATE_RECONNECTING`）は lease と keepalive のタスクが休む
+  - なぜ 1.10.2 ではルータが先に閉じるのかは調べていない。lease 2 秒は再現を速めるための人工的な条件なので、1.8.0 と単純には比べられない
+- 14:3x 実際の使い方に近い条件の試験を開始: 1.10.2 + lease 60 秒で、rmw_zenohd を SIGSTOP で 130 秒止めて再起動する × 5（`cut130.sh`、joy、zenoh-pico のログ付き）
+- 14:32〜14:47 **ルータを止める試験（1.10.2、lease 60 秒、SIGSTOP 130 秒 × 5）: 5 回とも再接続し、その後の購読者は 20 秒で 200〜201 通を受信。abort 0 回**（ログ: `cut130/`）
+  - **ただし 1.8.0 と大きく違った**:
+    - ルータが止まっている 130 秒の間に、**lease で 1 回も切れなかった**（1.8.0 では 5 回とも、SIGSTOP の 83〜103 秒後に lease で切れた）
+    - 切断に気づいたのは、SIGKILL の約 20 秒後の `Send keep alive failed.`。1.8.0 では数秒だった
+    - 再接続も、SIGKILL から約 21 秒かかった（ルータが戻った後）
+  - 推定（未確認）: 1.10.2 では lease・keepalive・read のタスクが executor の上で動く。ルータが読まない間に、TCP の送信（10 Hz の publish か keepalive）がブロックして、lease の判定が回らないのかもしれない
+  - 意味: ルータが応答しないまま TCP が切れない状況（ルータのハング、**ネットワークケーブルが抜けたとき**も同じ）で、1.10.2 は lease で気づけない可能性がある。TCP の再送のタイムアウトまで待つことになる
+- 14:4x zenoh-pico のモジュールを 1193d97a に戻した（作業ツリーの変更なし）。orin の rmw_zenohd は active（MainPID 118265、NRestarts=21）。ボードには 1.10.2 の joy（lease 60 秒）が入ったまま
+
+### 本家の新しい版に移る案のまとめ
+
+**確認済み**
+
+1. fork の唯一の修正（スタックの枠の再利用）と同じ趣旨の修正は、本家 1.10.2 に入っている（ソース）
+2. 本家 1.10.2 で、mROS Z の C/C++ のコードは**変更なしで全 23 サンプルがビルドできる**（必要なのは、Kconfig で 12 個の機能を有効にすることと、lease の設定の仕方の変更だけ）。FLASH は +5.8 KB（+2.6%）、RAM は同じ
+3. ルータ側（rmw_zenoh 0.2.13）は zenoh-c 1.10.1。1.10.2 にすると版がそろう
+4. 実機（1.10.2、H743 + orin）:
+   - pub_string、mturtle_teleop、client_add_two_ints は 1.8.0 と同等に動いた
+   - #42 の再現試験（lease 2 秒、40 回の出し入れ、再接続 101 回）で abort 0 回
+   - ルータの停止（130 秒 × 5）からも 5 回とも回復し、abort 0 回
+
+**未確認・リスク**
+
+- **ルータが応答しないまま TCP が切れないとき、lease で切れなかった（130 秒）**（1.8.0 では切れた）。ケーブルが抜けたときなどに、切断に気づくのが大きく遅れる可能性がある。原因は未調査
+- 強制終了の後の再接続が約 20 秒と、1.8.0（数秒）より遅い
+- lease 2 秒の条件では、1.8.0 と切れ方が違った（ルータが先に閉じる）。理由は未調査
+- 試したのは 3 サンプルの基本の動作と joy だけ。Action、Service Server、大きなメッセージ（fragmentation）、画像、長時間の動作は、1.10.2 では試していない
+- fork の `cqif-zephyr-1.10.1` ブランチとの違い（本家 1.10.2 にない修正があるか）は見ていない
+
+**移る場合の作業（案）**
+
+1. west.yml: zenoh-pico を本家 eclipse-zenoh/zenoh-pico の 1.10.2 にする（fork が要らなくなる）。または fork の `cqif-zephyr-1.10.1`
+2. mROS Z の Kconfig で、必要な 12 個の機能を `select` で有効にする（サンプルごとの prj.conf に書かずに済むように）
+3. lease: #43 の生成ヘッダの仕組みを外し、`CONFIG_ZENOH_PICO_TRANSPORT_LEASE=60000` にする（`CONFIG_MROS_Z_ZENOH_LEASE_MS` から渡す方法は要検討。int は `select` できない）
+4. 上の未確認の項目（特に、応答しないルータを lease で検知できない件）を調べてから移るのが安全
+
+## 応答しないルータを lease で検知できない件の調査（1.10.2、2026-12-15 15:xx〜、依頼による）
+
+- zenoh-pico のモジュールを、再び 1.10.2 に切り替えた（終わったら 1193d97a に戻す）
+- ソースで分かったこと:
+  - 1.10.2 では、keepalive・lease・read の 3 つのタスクが、**同じ executor（バックグラウンドのスレッド）の上の future** として動く（`_zp_start_transport_tasks`、session.c:745〜）。1.8.0 は、lease タスク（keepalive も兼ねる）と read タスクがそれぞれ専用のスレッドだった
+  - lease の判定（`_zp_unicast_lease_task_fn`）は、1.8.0 と同じく「lease の周期ごとに `_received` を見る」。`_received` が立つのは、ルータからのメッセージを処理したときだけ（read.c:50、rx.c:88）
+- 前回の 130 秒の試験のログ（`cut130/mcu.log`）の読み直し:
+  - ルータを止めていた最初の約 124 秒の間、main の publish は止まらずに続いていた
+  - publish が止まったのは、14:34:05 ごろ（TCP の送信バッファが一杯になったと推定）から再接続（14:34:31）までの約 27 秒だけ
+  - → 「送信がブロックして lease の判定が回らない」だけでは、最初の 120 秒を説明できない
+- 次の手: lease と keepalive のタスクが動くたびに、時刻と `_received`・`_transmitted`・lease の値を printk で出す（20〜60 秒に 1 回なので、タイミングへの影響は小さい）。受信を処理したときも出す（差分 `lease_debug.patch`）。130 秒止める試験を 2 回（`cut130_dbg/`）
+- 15:16〜15:22 **計測 1（`cut130_dbg/`、130 秒 × 2）: keepalive と lease のタスクが、ルータを強制終了した瞬間にしか動いていなかった**
+  - `keepalive_fn` と `lease_fn` の printk が出たのは 2 回だけ。ボードの起動からの時刻で 151 秒と 340 秒で、その差（189 秒）は 2 回の SIGKILL の間隔（188 秒）とほぼ同じ
+  - ルータを止めている間だけでなく、**ルータがふつうに動いている間（再接続後の約 170 秒）も、keepalive（20 秒ごとのはず）と lease（60 秒ごとのはず）は一度も動いていない**
+  - read タスクの受信（`rx`）は、ルータからのデータ（約 25〜30 秒ごと）のたびに出ている
+  - 1 回目の SIGKILL の後: `keepalive_fn` → `lease_fn`（received=1）→ 20 秒後の時刻の `keepalive_fn`（transmitted=0）→ `Send keep alive failed.` が、ほぼ同時に出た。止まっていたタスクが、TCP が切れた時点でまとめて動いたように見える
+- ソースの確認:
+  - executor のスケジュール（`src/runtime/executor.c` の `_z_executor_get_next_fut`）は、起床時刻を過ぎたタスクを実行待ちに入れる作りで、問題は見当たらない
+  - Zephyr 向けの時刻の関数（`z_clock_now` は `clock_gettime(CLOCK_MONOTONIC)`）も問題なし
+  - TCP の受信のタイムアウト（`SO_RCVTIMEO` 100 ms）は、`tcp_zephyr.c` の 65 行で設定している。受信の経路にも、明らかにブロックする箇所はない
+- 仮説: executor は 1 つのスレッドでタスクを順に実行するので、どれか 1 つのタスクの関数が戻らないと、ほかのタスクの番が来ない。read タスクの受信（または送信）が、タイムアウトせずにブロックしているのではないか
+- 計測 2（`cut130_dbg2/`、130 秒 × 1）: read タスクが 100 回呼ばれるごとに時刻を出す。executor でタスクの関数 1 回の実行に 2 秒以上かかったら、関数のアドレスとかかった時間を出す（差分 `lease_debug2.patch`）
+  - 関数のアドレス: `_zp_unicast_read_task_fn` = 0x0801dccc、`_zp_unicast_lease_task_fn` = 0x0801d930、`_zp_unicast_keep_alive_task_fn` = 0x0801da80
+- 15:24〜15:28 **計測 2（`cut130_dbg2/`）: 受信のタイムアウト（100 ms）が効いていなかった**
+  - **最初の接続の間**: read タスクは、起動から 171 秒で約 318 万回呼ばれていた（毎秒約 1 万 8 千回）。受信がすぐ戻って空回りしている（100 ms のタイムアウトで待っていない）
+    - この間の printk は、read の大量の出力でログが捨てられ、keepalive と lease が動いていたかは見えなかった
+  - **再接続の後**: read タスクの 1 回の実行に **12,851 ms と 23,964 ms** かかっていた（executor の計測）。受信が、データが来るまでブロックしている（ルータのデータは約 25〜30 秒ごと）
+    - この間、同じスレッドの keepalive と lease は番が来ない → **ルータが黙ると、TCP が切れるまで read が戻らず、lease の判定が回らない**ことを直接説明する
+  - SIGKILL（TCP の切断）の直後に、止まっていた keepalive が動いて `Send keep alive failed.` → 再接続、という順も合う
+- 計測 3（`cut130_dbg3/`）: 受信の戻り値・errno・かかった時間を数える（1 秒以上かかった呼び出しと、20 万回ごとに出す）。TCP を開いたときのソケットのフラグ（O_NONBLOCK）も出す。read の printk は 20 万回ごとに間引く（差分 `lease_debug3.patch`）
+- 15:29〜15:33 **計測 3（`cut130_dbg3/`）: 受信のタイムアウトが効かない理由が分かった**
+  - 最初の接続の間: `recv()` は約 250 万回、**すぐに 0 を返していた**（エラー -1 は 0 回、実データは 5 回 = ルータの keepalive）。接続は生きているので、受信バッファの空きが 0 で長さ 0 の `recv()` を繰り返している可能性がある（未確認）
+  - 再接続の後: 新しいソケット（フラグ 0 = ブロッキング）で、`recv()` が **12.8 秒と 24.1 秒ブロックした**
+  - **原因**: mROS Z の設定では、Zephyr の `CONFIG_NET_CONTEXT_RCVTIMEO` が無効。この場合 Zephyr の `setsockopt(SO_RCVTIMEO)` は `ENOPROTOOPT` で失敗する（`zephyr/subsys/net/lib/sockets/sockets_inet.c` の 2438 行と 2942 行）。zenoh-pico 1.10.2 の `tcp_zephyr.c` は、この失敗を**記録するだけで無視する**（コメント「Zephyr may reject this option depending on the network stack configuration.」）。そのため、受信のタイムアウトが無いブロッキングのソケットになる
+  - **1.8.0 でも同じ**だった: 1.8.0 の `network.c` にも「FIXME: setting the setsockopt is consistently failing」とあり、失敗を無視している。つまり、受信のタイムアウトは 1.8.0 でも効いていなかった
+  - 1.8.0 で問題にならなかったのは、lease タスク（keepalive も兼ねる）が専用のスレッドだったから。1.10.2 では、read・keepalive・lease が同じ executor のスレッドで順に動くので、read がブロックすると lease の判定が回らない
+- 15:3x 直し方の候補を試す: Zephyr の `CONFIG_NET_CONTEXT_RCVTIMEO=y` を足して（`rcvtimeo.conf`）、130 秒止める試験を 2 回（`cut130_rcvtimeo/`、計測用の printk は残したまま）
+- 15:35〜15:41 **`CONFIG_NET_CONTEXT_RCVTIMEO=y` を足すと、ルータが黙っても lease で検知できた（`cut130_rcvtimeo/`、130 秒 × 2、実機で確認）**
+  - keepalive が 20 秒ごと、lease の判定が 60 秒ごとに、ふつうに動くようになった（接続の間も、ルータを止めている間も）
+  - lease 切れ（`Closing session because it has expired after 60000ms`）は、ルータを止めてから **104 秒後（1 回目）と 83 秒後（2 回目）**。1.8.0 の 130 秒試験（83〜103 秒）と同じ範囲
+  - lease 切れの後は、ルータが止まったままの間、約 11 秒ごとに接続を試し直していた（1 回の試みが 10 秒で時間切れ）
+  - SIGKILL の後、ルータが戻ってから **2〜8 秒で再接続**した。その後の 35 秒の購読は 10 Hz で抜けなし（n=200、max_gap 101 ms）
+  - abort 0、zenoh のエラー行 0
+  - 気になる点（未調査）: 再接続を試している間、古い fd の `recv()` が `ECONNRESET`（errno 104）を返し続け、約 10 秒で 100 万回以上空回りしていた。動作には影響していないが、CPU を使い続ける
+- **まとめ**
+  - 確認済み（実機）: 1.10.2 で lease が効かなかった原因は、受信のタイムアウトが無効なことによる read タスクのブロック。Zephyr の `CONFIG_NET_CONTEXT_RCVTIMEO=y` で直り、130 秒の停止を 2 回とも lease で検知して、再接続できた
+  - 確認済み（ソース）: 1.8.0 でも `setsockopt(SO_RCVTIMEO)` は同じ理由で失敗していて、zenoh-pico はそれを無視している。1.8.0 では lease が専用スレッドなので、影響が出なかった
+  - 推定: 1.8.0 で接続中に `recv()` が長さ 0 ですぐ戻り続けていた（計測 3 の約 250 万回）のも、この設定が無いことと関係があるかもしれない。CPU を空回りで使っている可能性がある（未確認）
+  - 未確認: 1.8.0 に `CONFIG_NET_CONTEXT_RCVTIMEO=y` を足した場合の動き（ほかのサンプルへの影響も含む）。1.10.2 に移る場合は、mROS Z の Kconfig か `prj.conf` で有効にする必要がある
+- 後片付け: zenoh-pico の計測用の変更（`lease_debug3_final.patch` に保存）を戻し、モジュールを 1193d97a に戻した。orin の rmw_zenohd は active（NRestarts=27、設定は変えていない）
+
+## 1.8.0 に `CONFIG_NET_CONTEXT_RCVTIMEO=y` を足す試験（2026-12-15）
+
+- 依頼: 「1.8.0 に RCVTIMEO を足して試して」。zenoh-pico は今のまま（fork の 1193d97a）、lease 60000。ログと手順は `~/mros-z_ws/notes_logs/rcvtimeo_180_20261215/`
+- 試験 1（`run_dbg.sh`）: mturtle_teleop_joy に recv の計数（10 秒ごとの呼び出し回数、戻り値の内訳、1 秒以上かかった呼び出し。`recv_count.patch`）を入れて、rmw_zenohd を SIGSTOP で 130 秒止める。RCVTIMEO なしで 1 回（`cut130_off/`）、ありで 5 回（`cut130_on/`）
+- 試験 2: 計数を外し、RCVTIMEO ありで pub_string・mturtle_teleop・client_add_two_ints を各 120 秒動かし、#43 のとき（`fix_lease_20261215/s4_*_60000`）と比べる
+  - サイズ（pub_string）: FLASH 220,520 → 220,656 B（+136）、RAM 326,780 → 326,908 B（+128）
+- **試験 1 の結果（実機で確認、15:45〜16:03）**
+  - RCVTIMEO なし（1 回）: 再接続の後の `recv()` は、データが来るまでブロックしていた（ルータを止めている間は 149.7 秒、ふだんは 13〜24 秒）。lease は専用スレッドなので、ルータを止めてから 103 秒で lease 切れを検知し、SIGKILL の 6 秒後に再接続した（#43 のときと同じ）
+    - 1.10.2 で見た「長さ 0 ですぐ戻る `recv()` の空回り」は、1.8.0 では出なかった（10 秒あたりの呼び出しは 1〜6 回）。あの空回りは 1.10.2 だけのもの
+  - RCVTIMEO あり（5 回）: `recv()` は、データが無いと **100 ms で `EAGAIN`（errno 11）を返す**ようになった（10 秒あたり約 100 回、200 ms 以上かかった呼び出しは 0 回）。zenoh-pico はこれをエラーにせず、読み直している（zenoh のエラー行 0）
+    - lease 切れ: ルータを止めてから 103、83、84、83、83 秒（5 回とも検知）
+    - 再接続: SIGKILL の約 5 秒後（5 回とも）。その後の 20 秒の購読は 10 Hz で抜けなし（max_gap 100〜101 ms）
+    - abort 0
+- **試験 2 の結果（実機で確認、計数なし、各 120 秒）**: #43 のときと同じ動き
+
+  | サンプル | RCVTIMEO あり | #43 のとき（なし） |
+  |---|---|---|
+  | pub_string | publish 123、orin で受信 120 | 125、121 |
+  | mturtle_teleop | Twist 32、orin の cmd_vel 33 行、TURTLE MOVED | 32、33、TURTLE MOVED |
+  | client_add_two_ints | 応答 121（失敗 0） | 122（失敗 0） |
+
+- **まとめ**
+  - 確認済み（実機）: 1.8.0 に `CONFIG_NET_CONTEXT_RCVTIMEO=y` を足しても、lease の検知・再接続・3 サンプルの動きは変わらない。悪い影響は見つからなかった。受信は 100 ms ごとに戻るようになる
+  - 1.8.0 では、足さなくても lease は効く（lease が専用スレッドのため）。足す利点は、1.10.2 に移るときに必須になる設定を、先に入れて確かめておけること
+  - 未確認: ほかの 20 サンプル（特に大きなメッセージの pub_image、pub_long_string_sub_crc）、長時間（10 分以上）の動作
+
+## 全サンプルを RCVTIMEO ありで試す（2026-12-15、移行に向けて）
+
+- 依頼: 「残りのサンプルも RCVTIMEO ありで試して！1.10.2に移行したい！」
+- 道具: `~/mros-z_ws/notes_logs/rcvtimeo_180_20261215/all_samples.sh`。`tools/hw_test.sh` で 23 サンプルを 1 本ずつ、ビルド・書き込み・判定する。相手役は orin の `ros2 topic echo / pub`、`topic_tools relay`、`ros2 service call`、`ros2 action send_goal`、demo の add_two_ints_server、minimal_action_server、turtlesim、`host/` のスクリプト。判定はマイコンのログと、相手役の出力（受信・`SUCCEEDED`・`sum=5`・`TURTLE MOVED` など）の両方
+  - 最初の実行では、ループの中の ssh が標準入力（サンプルの表）を読んでしまい、1 本目で止まった。表を別の fd から読むように直して、2 本目から回し直した
+- **1.8.0（1193d97a）+ `CONFIG_NET_CONTEXT_RCVTIMEO=y`: 23 サンプルすべて PASS（実機で確認、16:24〜）**。結果は `all_v180/result.tsv`
+- **1.10.2（6a881c21）+ `zenoh_1_10.conf` + RCVTIMEO: 23 サンプル中 22 が PASS、action_client_fibonacci が 1 回 FAIL（実機で確認、17:0x〜）**。結果は `all_v1102/result.tsv`
+  - FAIL の中身: 最初の goal に応答が無く（`no response to send_goal`）、`passed 0, failed 1` で判定の時間（140 秒）に「failed 0」の行が出なかった。2 回目以降の goal は 13 回すべて成功。orin のサーバのログに、最初の goal は届いていない
+  - 相手役（action server）は、書き込みの 1 秒後に起動する。ボードが最初の goal を送るときに、サーバがまだ準備できていない「起動の競争」と考えられる（推定）
+  - 再試験 1: サーバを先に起動して 10 秒待ってから、ボードを 3 回リセット → 3 回とも `passed 5, failed 0`（`ac_v1102_prestart/`）
+  - 再試験 2: 最初と同じ条件（サーバとボードをほぼ同時に起動）で 2 回 → 2 回とも PASS、`no response` 0 回（`all_v1102_ac1/`、`all_v1102_ac2/`）。FAIL は再現しなかった
+  - 参考: client_add_two_ints も、最初の 1 回だけ `call failed` になる。これは 1.8.0 でも同じで、同じく起動の競争と考えられる（判定は PASS）
+  - 未確認: 起動の競争で 1.10.2 のほうが失敗しやすいかどうか（1.10.2 で 3 回中 1 回、1.8.0 で 1 回中 0 回で、比べるには回数が足りない）
+  - サイズ（pub_string）: FLASH 220,656 → 226,468 B（+5.8 KB）、RAM 326,908 B（同じ）
+- 後片付け: zenoh-pico を 1193d97a に戻した。orin の rmw_zenohd は active、試験で起動したプログラムは残っていない
+
+## zenoh-pico 1.10.2 への移行（2026-12-15、ブランチ feature/zenoh-pico-1.10.2）
+
+- 依頼: 「その内容で移行の PR まで進めて！fork の持ち主への提案資料（1.8.0_patch への修正は不要になるけれども1.8.0を使う際には有益なのでなにかの形で残したい」
+- ブランチは `investigate/zenoh-pico-upgrade`（調査の NOTES を含む）から作った
+- 変更:
+  - `west.yml`: zenoh-pico を本家 eclipse-zenoh/zenoh-pico の 1.10.2（6a881c21）に
+  - `Kconfig`: `MROS_Z` が、1.10.2 で既定が無効の 12 の機能と `NET_CONTEXT_RCVTIMEO` を `select` する。`ZENOH_PICO_TRANSPORT_LEASE` の既定を `MROS_Z_ZENOH_LEASE_MS` にする（mros-z の Kconfig の末尾で、同じ名前の項目に default を足す）
+    - 判断: 機能は 23 の prj.conf に書くのでなく、Kconfig の `select` にした。rmw_zenoh と話すのに要る機能なので、サンプルごとに書き忘れる余地をなくすため
+    - 判断: `CONFIG_MROS_Z_ZENOH_LEASE_MS` は残した（#43 からの使い方を変えない）
+  - `CMakeLists.txt`: 1.8.0 用の `zenoh_generic_config.h` の生成を外し、2 つの lease の値が違えばビルドを止める確認だけにした
+  - 23 の `prj.conf` の参照先の URL を 1.10.2 に
+  - `patches/zenoh-pico-1.8.0/`: 1.8.0 向けの修正（`_z_reopen` の patch）、fork の持ち主への提案文（英語、未提出）、1.8.0 に戻す場合の注意（日本語）
+  - README: 版の表、lease の節（しくみ、RCVTIMEO、1.10.2 の実機の結果）
+- 確認（PC）:
+  - pub_string をビルド → `CONFIG_ZENOH_PICO_TRANSPORT_LEASE=60000`、12 の機能と `CONFIG_NET_CONTEXT_RCVTIMEO=y` が有効。警告 0
+  - `-DCONFIG_MROS_Z_ZENOH_LEASE_MS=30000` → zenoh-pico の lease も 30000。`-DCONFIG_ZENOH_PICO_TRANSPORT_LEASE=20000` だけを指定 → 意図どおりビルドが止まる
+  - `sh tests/host/run.sh` 合格、`tests/zephyr/c_api` のビルド成功（警告 0）
+- 実機（このブランチの設定のまま、追加の conf なし）: 実行中（`~/mros-z_ws/notes_logs/migrate_1102_20261215/`）
+- 18:0x〜18:38 **実機（このブランチの設定のまま、追加の conf なし）**（`~/mros-z_ws/notes_logs/migrate_1102_20261215/`）
+  - 23 サンプル（`all_branch/`）: 22 本 PASS、action_client_fibonacci が FAIL（最初の goal だけ `no response to send_goal`、その後 13 回成功）
+  - lease 2000 で購読者の出し入れ 40 回（`joy_repro/`、`CONFIG_ZENOH_PICO_TRANSPORT_LEASE=2000`、RCVTIMEO あり）: `abort()` 0 回、40 回とも 20 秒で 99〜101 通
+  - rmw_zenohd を 130 秒 SIGSTOP → SIGKILL × 3（`cut130/`）: lease 切れは止めてから 109、84、84 秒後（3 回とも検知）。SIGKILL から 8〜11 秒でボードの接続が戻り、購読は 10 Hz で抜けなし。abort 0、zenoh のエラー行 0
+  - CI（run 49499907526）: success
+- 18:4x〜19:03 **action_client_fibonacci の最初の goal の失敗を調べた**
+  - 時刻付きで単独に 12 回（相手役のサーバを書き込みの 1 秒後に起動）: 12 回とも最初の goal が成功（`ac_timing/`、`ac_timing2/`）
+    - 最初の 4 回は、終わりにサーバを止めた後の goal の `no response` を数えてしまい、失敗に見えた（スクリプトの誤り。最初の結果の行で判定するように直した）
+  - 失敗したのは 23 本を続けて回したとき（2 回）で、どちらも直前が ros2_action_server_not_composable（ボードが `/fibonacci` の Action Server）だった
+  - 仮説: 書き込みでボードをリセットすると、ルータは古いセッション（とその Server）を lease 切れか TCP の切断に気づくまで残す。新しいボードの Client は、古い Server を見つけて最初の goal を送り、返事が来ない
+  - 確かめ方（`ac_stale.sh`）: ボードを Action Server のファームにして 20 秒（orin の `ros2 action list` に `/fibonacci` が出る）→ Client のファームに書き換えて、orin のサーバを起動
+    - 1.10.2（このブランチ）: 3 回中 3 回、最初の goal が失敗（`ac_stale/`）
+    - 1.8.0（1193d97a + RCVTIMEO）: 3 回中 3 回、最初の goal が失敗（`ac_stale_180/`）
+  - 結論（実機で確認）: 1.10.2 で悪くなったのではなく、試験の順番による。1.8.0 の 23 本の試験で起きなかったのは、ビルドの時間で古いセッションが先に切れていたためと考えられる（推定）。README の「トラブル対処」に書いた
