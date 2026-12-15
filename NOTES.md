@@ -565,3 +565,19 @@
   - 確認済み（実機）: 1.8.0 に `CONFIG_NET_CONTEXT_RCVTIMEO=y` を足しても、lease の検知・再接続・3 サンプルの動きは変わらない。悪い影響は見つからなかった。受信は 100 ms ごとに戻るようになる
   - 1.8.0 では、足さなくても lease は効く（lease が専用スレッドのため）。足す利点は、1.10.2 に移るときに必須になる設定を、先に入れて確かめておけること
   - 未確認: ほかの 20 サンプル（特に大きなメッセージの pub_image、pub_long_string_sub_crc）、長時間（10 分以上）の動作
+
+## 全サンプルを RCVTIMEO ありで試す（2026-12-15、移行に向けて）
+
+- 依頼: 「残りのサンプルも RCVTIMEO ありで試して！1.10.2に移行したい！」
+- 道具: `~/mros-z_ws/notes_logs/rcvtimeo_180_20261215/all_samples.sh`。`tools/hw_test.sh` で 23 サンプルを 1 本ずつ、ビルド・書き込み・判定する。相手役は orin の `ros2 topic echo / pub`、`topic_tools relay`、`ros2 service call`、`ros2 action send_goal`、demo の add_two_ints_server、minimal_action_server、turtlesim、`host/` のスクリプト。判定はマイコンのログと、相手役の出力（受信・`SUCCEEDED`・`sum=5`・`TURTLE MOVED` など）の両方
+  - 最初の実行では、ループの中の ssh が標準入力（サンプルの表）を読んでしまい、1 本目で止まった。表を別の fd から読むように直して、2 本目から回し直した
+- **1.8.0（1193d97a）+ `CONFIG_NET_CONTEXT_RCVTIMEO=y`: 23 サンプルすべて PASS（実機で確認、16:24〜）**。結果は `all_v180/result.tsv`
+- **1.10.2（6a881c21）+ `zenoh_1_10.conf` + RCVTIMEO: 23 サンプル中 22 が PASS、action_client_fibonacci が 1 回 FAIL（実機で確認、17:0x〜）**。結果は `all_v1102/result.tsv`
+  - FAIL の中身: 最初の goal に応答が無く（`no response to send_goal`）、`passed 0, failed 1` で判定の時間（140 秒）に「failed 0」の行が出なかった。2 回目以降の goal は 13 回すべて成功。orin のサーバのログに、最初の goal は届いていない
+  - 相手役（action server）は、書き込みの 1 秒後に起動する。ボードが最初の goal を送るときに、サーバがまだ準備できていない「起動の競争」と考えられる（推定）
+  - 再試験 1: サーバを先に起動して 10 秒待ってから、ボードを 3 回リセット → 3 回とも `passed 5, failed 0`（`ac_v1102_prestart/`）
+  - 再試験 2: 最初と同じ条件（サーバとボードをほぼ同時に起動）で 2 回 → 2 回とも PASS、`no response` 0 回（`all_v1102_ac1/`、`all_v1102_ac2/`）。FAIL は再現しなかった
+  - 参考: client_add_two_ints も、最初の 1 回だけ `call failed` になる。これは 1.8.0 でも同じで、同じく起動の競争と考えられる（判定は PASS）
+  - 未確認: 起動の競争で 1.10.2 のほうが失敗しやすいかどうか（1.10.2 で 3 回中 1 回、1.8.0 で 1 回中 0 回で、比べるには回数が足りない）
+  - サイズ（pub_string）: FLASH 220,656 → 226,468 B（+5.8 KB）、RAM 326,908 B（同じ）
+- 後片付け: zenoh-pico を 1193d97a に戻した。orin の rmw_zenohd は active、試験で起動したプログラムは残っていない
