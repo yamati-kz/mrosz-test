@@ -488,3 +488,54 @@
 2. mROS Z の Kconfig で、必要な 12 個の機能を `select` で有効にする（サンプルごとの prj.conf に書かずに済むように）
 3. lease: #43 の生成ヘッダの仕組みを外し、`CONFIG_ZENOH_PICO_TRANSPORT_LEASE=60000` にする（`CONFIG_MROS_Z_ZENOH_LEASE_MS` から渡す方法は要検討。int は `select` できない）
 4. 上の未確認の項目（特に、応答しないルータを lease で検知できない件）を調べてから移るのが安全
+
+## 応答しないルータを lease で検知できない件の調査（1.10.2、2026-12-15 15:xx〜、依頼による）
+
+- zenoh-pico のモジュールを、再び 1.10.2 に切り替えた（終わったら 1193d97a に戻す）
+- ソースで分かったこと:
+  - 1.10.2 では、keepalive・lease・read の 3 つのタスクが、**同じ executor（バックグラウンドのスレッド）の上の future** として動く（`_zp_start_transport_tasks`、session.c:745〜）。1.8.0 は、lease タスク（keepalive も兼ねる）と read タスクがそれぞれ専用のスレッドだった
+  - lease の判定（`_zp_unicast_lease_task_fn`）は、1.8.0 と同じく「lease の周期ごとに `_received` を見る」。`_received` が立つのは、ルータからのメッセージを処理したときだけ（read.c:50、rx.c:88）
+- 前回の 130 秒の試験のログ（`cut130/mcu.log`）の読み直し:
+  - ルータを止めていた最初の約 124 秒の間、main の publish は止まらずに続いていた
+  - publish が止まったのは、14:34:05 ごろ（TCP の送信バッファが一杯になったと推定）から再接続（14:34:31）までの約 27 秒だけ
+  - → 「送信がブロックして lease の判定が回らない」だけでは、最初の 120 秒を説明できない
+- 次の手: lease と keepalive のタスクが動くたびに、時刻と `_received`・`_transmitted`・lease の値を printk で出す（20〜60 秒に 1 回なので、タイミングへの影響は小さい）。受信を処理したときも出す（差分 `lease_debug.patch`）。130 秒止める試験を 2 回（`cut130_dbg/`）
+- 15:16〜15:22 **計測 1（`cut130_dbg/`、130 秒 × 2）: keepalive と lease のタスクが、ルータを強制終了した瞬間にしか動いていなかった**
+  - `keepalive_fn` と `lease_fn` の printk が出たのは 2 回だけ。ボードの起動からの時刻で 151 秒と 340 秒で、その差（189 秒）は 2 回の SIGKILL の間隔（188 秒）とほぼ同じ
+  - ルータを止めている間だけでなく、**ルータがふつうに動いている間（再接続後の約 170 秒）も、keepalive（20 秒ごとのはず）と lease（60 秒ごとのはず）は一度も動いていない**
+  - read タスクの受信（`rx`）は、ルータからのデータ（約 25〜30 秒ごと）のたびに出ている
+  - 1 回目の SIGKILL の後: `keepalive_fn` → `lease_fn`（received=1）→ 20 秒後の時刻の `keepalive_fn`（transmitted=0）→ `Send keep alive failed.` が、ほぼ同時に出た。止まっていたタスクが、TCP が切れた時点でまとめて動いたように見える
+- ソースの確認:
+  - executor のスケジュール（`src/runtime/executor.c` の `_z_executor_get_next_fut`）は、起床時刻を過ぎたタスクを実行待ちに入れる作りで、問題は見当たらない
+  - Zephyr 向けの時刻の関数（`z_clock_now` は `clock_gettime(CLOCK_MONOTONIC)`）も問題なし
+  - TCP の受信のタイムアウト（`SO_RCVTIMEO` 100 ms）は、`tcp_zephyr.c` の 65 行で設定している。受信の経路にも、明らかにブロックする箇所はない
+- 仮説: executor は 1 つのスレッドでタスクを順に実行するので、どれか 1 つのタスクの関数が戻らないと、ほかのタスクの番が来ない。read タスクの受信（または送信）が、タイムアウトせずにブロックしているのではないか
+- 計測 2（`cut130_dbg2/`、130 秒 × 1）: read タスクが 100 回呼ばれるごとに時刻を出す。executor でタスクの関数 1 回の実行に 2 秒以上かかったら、関数のアドレスとかかった時間を出す（差分 `lease_debug2.patch`）
+  - 関数のアドレス: `_zp_unicast_read_task_fn` = 0x0801dccc、`_zp_unicast_lease_task_fn` = 0x0801d930、`_zp_unicast_keep_alive_task_fn` = 0x0801da80
+- 15:24〜15:28 **計測 2（`cut130_dbg2/`）: 受信のタイムアウト（100 ms）が効いていなかった**
+  - **最初の接続の間**: read タスクは、起動から 171 秒で約 318 万回呼ばれていた（毎秒約 1 万 8 千回）。受信がすぐ戻って空回りしている（100 ms のタイムアウトで待っていない）
+    - この間の printk は、read の大量の出力でログが捨てられ、keepalive と lease が動いていたかは見えなかった
+  - **再接続の後**: read タスクの 1 回の実行に **12,851 ms と 23,964 ms** かかっていた（executor の計測）。受信が、データが来るまでブロックしている（ルータのデータは約 25〜30 秒ごと）
+    - この間、同じスレッドの keepalive と lease は番が来ない → **ルータが黙ると、TCP が切れるまで read が戻らず、lease の判定が回らない**ことを直接説明する
+  - SIGKILL（TCP の切断）の直後に、止まっていた keepalive が動いて `Send keep alive failed.` → 再接続、という順も合う
+- 計測 3（`cut130_dbg3/`）: 受信の戻り値・errno・かかった時間を数える（1 秒以上かかった呼び出しと、20 万回ごとに出す）。TCP を開いたときのソケットのフラグ（O_NONBLOCK）も出す。read の printk は 20 万回ごとに間引く（差分 `lease_debug3.patch`）
+- 15:29〜15:33 **計測 3（`cut130_dbg3/`）: 受信のタイムアウトが効かない理由が分かった**
+  - 最初の接続の間: `recv()` は約 250 万回、**すぐに 0 を返していた**（エラー -1 は 0 回、実データは 5 回 = ルータの keepalive）。接続は生きているので、受信バッファの空きが 0 で長さ 0 の `recv()` を繰り返している可能性がある（未確認）
+  - 再接続の後: 新しいソケット（フラグ 0 = ブロッキング）で、`recv()` が **12.8 秒と 24.1 秒ブロックした**
+  - **原因**: mROS Z の設定では、Zephyr の `CONFIG_NET_CONTEXT_RCVTIMEO` が無効。この場合 Zephyr の `setsockopt(SO_RCVTIMEO)` は `ENOPROTOOPT` で失敗する（`zephyr/subsys/net/lib/sockets/sockets_inet.c` の 2438 行と 2942 行）。zenoh-pico 1.10.2 の `tcp_zephyr.c` は、この失敗を**記録するだけで無視する**（コメント「Zephyr may reject this option depending on the network stack configuration.」）。そのため、受信のタイムアウトが無いブロッキングのソケットになる
+  - **1.8.0 でも同じ**だった: 1.8.0 の `network.c` にも「FIXME: setting the setsockopt is consistently failing」とあり、失敗を無視している。つまり、受信のタイムアウトは 1.8.0 でも効いていなかった
+  - 1.8.0 で問題にならなかったのは、lease タスク（keepalive も兼ねる）が専用のスレッドだったから。1.10.2 では、read・keepalive・lease が同じ executor のスレッドで順に動くので、read がブロックすると lease の判定が回らない
+- 15:3x 直し方の候補を試す: Zephyr の `CONFIG_NET_CONTEXT_RCVTIMEO=y` を足して（`rcvtimeo.conf`）、130 秒止める試験を 2 回（`cut130_rcvtimeo/`、計測用の printk は残したまま）
+- 15:35〜15:41 **`CONFIG_NET_CONTEXT_RCVTIMEO=y` を足すと、ルータが黙っても lease で検知できた（`cut130_rcvtimeo/`、130 秒 × 2、実機で確認）**
+  - keepalive が 20 秒ごと、lease の判定が 60 秒ごとに、ふつうに動くようになった（接続の間も、ルータを止めている間も）
+  - lease 切れ（`Closing session because it has expired after 60000ms`）は、ルータを止めてから **104 秒後（1 回目）と 83 秒後（2 回目）**。1.8.0 の 130 秒試験（83〜103 秒）と同じ範囲
+  - lease 切れの後は、ルータが止まったままの間、約 11 秒ごとに接続を試し直していた（1 回の試みが 10 秒で時間切れ）
+  - SIGKILL の後、ルータが戻ってから **2〜8 秒で再接続**した。その後の 35 秒の購読は 10 Hz で抜けなし（n=200、max_gap 101 ms）
+  - abort 0、zenoh のエラー行 0
+  - 気になる点（未調査）: 再接続を試している間、古い fd の `recv()` が `ECONNRESET`（errno 104）を返し続け、約 10 秒で 100 万回以上空回りしていた。動作には影響していないが、CPU を使い続ける
+- **まとめ**
+  - 確認済み（実機）: 1.10.2 で lease が効かなかった原因は、受信のタイムアウトが無効なことによる read タスクのブロック。Zephyr の `CONFIG_NET_CONTEXT_RCVTIMEO=y` で直り、130 秒の停止を 2 回とも lease で検知して、再接続できた
+  - 確認済み（ソース）: 1.8.0 でも `setsockopt(SO_RCVTIMEO)` は同じ理由で失敗していて、zenoh-pico はそれを無視している。1.8.0 では lease が専用スレッドなので、影響が出なかった
+  - 推定: 1.8.0 で接続中に `recv()` が長さ 0 ですぐ戻り続けていた（計測 3 の約 250 万回）のも、この設定が無いことと関係があるかもしれない。CPU を空回りで使っている可能性がある（未確認）
+  - 未確認: 1.8.0 に `CONFIG_NET_CONTEXT_RCVTIMEO=y` を足した場合の動き（ほかのサンプルへの影響も含む）。1.10.2 に移る場合は、mROS Z の Kconfig か `prj.conf` で有効にする必要がある
+- 後片付け: zenoh-pico の計測用の変更（`lease_debug3_final.patch` に保存）を戻し、モジュールを 1193d97a に戻した。orin の rmw_zenohd は active（NRestarts=27、設定は変えていない）
