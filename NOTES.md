@@ -539,3 +539,29 @@
   - 推定: 1.8.0 で接続中に `recv()` が長さ 0 ですぐ戻り続けていた（計測 3 の約 250 万回）のも、この設定が無いことと関係があるかもしれない。CPU を空回りで使っている可能性がある（未確認）
   - 未確認: 1.8.0 に `CONFIG_NET_CONTEXT_RCVTIMEO=y` を足した場合の動き（ほかのサンプルへの影響も含む）。1.10.2 に移る場合は、mROS Z の Kconfig か `prj.conf` で有効にする必要がある
 - 後片付け: zenoh-pico の計測用の変更（`lease_debug3_final.patch` に保存）を戻し、モジュールを 1193d97a に戻した。orin の rmw_zenohd は active（NRestarts=27、設定は変えていない）
+
+## 1.8.0 に `CONFIG_NET_CONTEXT_RCVTIMEO=y` を足す試験（2026-12-15）
+
+- 依頼: 「1.8.0 に RCVTIMEO を足して試して」。zenoh-pico は今のまま（fork の 1193d97a）、lease 60000。ログと手順は `~/mros-z_ws/notes_logs/rcvtimeo_180_20261215/`
+- 試験 1（`run_dbg.sh`）: mturtle_teleop_joy に recv の計数（10 秒ごとの呼び出し回数、戻り値の内訳、1 秒以上かかった呼び出し。`recv_count.patch`）を入れて、rmw_zenohd を SIGSTOP で 130 秒止める。RCVTIMEO なしで 1 回（`cut130_off/`）、ありで 5 回（`cut130_on/`）
+- 試験 2: 計数を外し、RCVTIMEO ありで pub_string・mturtle_teleop・client_add_two_ints を各 120 秒動かし、#43 のとき（`fix_lease_20261215/s4_*_60000`）と比べる
+  - サイズ（pub_string）: FLASH 220,520 → 220,656 B（+136）、RAM 326,780 → 326,908 B（+128）
+- **試験 1 の結果（実機で確認、15:45〜16:03）**
+  - RCVTIMEO なし（1 回）: 再接続の後の `recv()` は、データが来るまでブロックしていた（ルータを止めている間は 149.7 秒、ふだんは 13〜24 秒）。lease は専用スレッドなので、ルータを止めてから 103 秒で lease 切れを検知し、SIGKILL の 6 秒後に再接続した（#43 のときと同じ）
+    - 1.10.2 で見た「長さ 0 ですぐ戻る `recv()` の空回り」は、1.8.0 では出なかった（10 秒あたりの呼び出しは 1〜6 回）。あの空回りは 1.10.2 だけのもの
+  - RCVTIMEO あり（5 回）: `recv()` は、データが無いと **100 ms で `EAGAIN`（errno 11）を返す**ようになった（10 秒あたり約 100 回、200 ms 以上かかった呼び出しは 0 回）。zenoh-pico はこれをエラーにせず、読み直している（zenoh のエラー行 0）
+    - lease 切れ: ルータを止めてから 103、83、84、83、83 秒（5 回とも検知）
+    - 再接続: SIGKILL の約 5 秒後（5 回とも）。その後の 20 秒の購読は 10 Hz で抜けなし（max_gap 100〜101 ms）
+    - abort 0
+- **試験 2 の結果（実機で確認、計数なし、各 120 秒）**: #43 のときと同じ動き
+
+  | サンプル | RCVTIMEO あり | #43 のとき（なし） |
+  |---|---|---|
+  | pub_string | publish 123、orin で受信 120 | 125、121 |
+  | mturtle_teleop | Twist 32、orin の cmd_vel 33 行、TURTLE MOVED | 32、33、TURTLE MOVED |
+  | client_add_two_ints | 応答 121（失敗 0） | 122（失敗 0） |
+
+- **まとめ**
+  - 確認済み（実機）: 1.8.0 に `CONFIG_NET_CONTEXT_RCVTIMEO=y` を足しても、lease の検知・再接続・3 サンプルの動きは変わらない。悪い影響は見つからなかった。受信は 100 ms ごとに戻るようになる
+  - 1.8.0 では、足さなくても lease は効く（lease が専用スレッドのため）。足す利点は、1.10.2 に移るときに必須になる設定を、先に入れて確かめておけること
+  - 未確認: ほかの 20 サンプル（特に大きなメッセージの pub_image、pub_long_string_sub_crc）、長時間（10 分以上）の動作
