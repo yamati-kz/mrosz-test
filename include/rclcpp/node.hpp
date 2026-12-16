@@ -76,13 +76,12 @@ public:
 
 	Logger get_logger() const { return Logger(name_); }
 
-	/* qos は今は無視する（QoS は rmw_zenoh の既定値で固定） */
+	/* QoS は rclcpp/qos.hpp を参照。対応していない QoS なら、失敗して nullptr を返す */
 	template <typename MessageT>
 	typename Publisher<MessageT>::SharedPtr
 	create_publisher(const std::string &topic, const QoS &qos)
 	{
-		(void)qos;
-		return Publisher<MessageT>::create(topic);
+		return Publisher<MessageT>::create(topic, qos);
 	}
 
 	/*
@@ -96,7 +95,7 @@ public:
 			    const SubscriptionOptions &options = SubscriptionOptions())
 	{
 		auto sub = Subscription<MessageT>::create(
-			topic, qos.depth(),
+			topic, qos,
 			detail::wrap_callback<MessageT>(std::forward<CallbackT>(callback)));
 
 		if (sub) {

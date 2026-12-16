@@ -30,7 +30,8 @@ int mros_z_thread_submit(void (*fn)(void *), void *arg)
 	}).detach();
 	return 0;
 }
-mros_z_subscription_t *mros_z_create_subscription_raw(const char *, const char *, const char *,
+mros_z_subscription_t *mros_z_create_subscription_qos(const char *, const char *, const char *,
+						      const mros_z_qos_t *,
 						      mros_z_raw_cb_t cb, void *arg)
 {
 	g_sub_cb = cb;

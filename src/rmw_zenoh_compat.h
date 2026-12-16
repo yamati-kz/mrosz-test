@@ -12,14 +12,14 @@
 #include <stdint.h>
 #include <zenoh-pico.h>
 
+#include <mros_z/mros_z.h>
+
 #define RMW_ZENOH_DOMAIN_ID CONFIG_MROS_Z_DOMAIN_ID
 
 #define RMW_ZENOH_STRING_TYPE_NAME "std_msgs::msg::dds_::String_"
 #define RMW_ZENOH_STRING_TYPE_HASH \
   "RIHS01_df668c740482bbd48fb39d76a70dfd4bd59db1288021743503259e948f6b1a18"
 
-#define RMW_ZENOH_PUB_QOS_KEY "::,7:,:,:,,"
-#define RMW_ZENOH_SUB_QOS_KEY "::,10:,:,:,,"
 #define RMW_ZENOH_SERVICE_QOS_KEY "::,10:,:,:,,"
 
 int64_t rmw_zenoh_now_ns(void);
@@ -35,13 +35,15 @@ int rmw_zenoh_build_pub_liveliness(char* buf, size_t buf_len,
                                    const char* session_zid, int node_id,
                                    int pub_id, const char* node_name,
                                    const char* topic, const char* type_name,
-                                   const char* type_hash);
+                                   const char* type_hash,
+                                   const mros_z_qos_t* qos);
 
 int rmw_zenoh_build_sub_liveliness(char* buf, size_t buf_len,
                                    const char* session_zid, int node_id,
                                    int sub_id, const char* node_name,
                                    const char* topic, const char* type_name,
-                                   const char* type_hash);
+                                   const char* type_hash,
+                                   const mros_z_qos_t* qos);
 
 /* Service Server (entity kind SS)。service は "add_two_ints" / "/add_two_ints" のどちらでもよい */
 int rmw_zenoh_build_service_liveliness(char* buf, size_t buf_len,

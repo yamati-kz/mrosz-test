@@ -74,7 +74,8 @@ public:
 		if (started_) {
 			return true;
 		}
-		event_pub_ = Publisher<rcl_interfaces::msg::ParameterEvent>::create("/parameter_events");
+		event_pub_ = Publisher<rcl_interfaces::msg::ParameterEvent>::create("/parameter_events",
+									 ParameterEventsQoS());
 
 		using namespace rcl_interfaces::srv;
 

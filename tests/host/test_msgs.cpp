@@ -34,7 +34,8 @@ mros_z_subscription_t *mros_z_create_subscription_string(const char *, mros_z_st
 {
 	return nullptr;
 }
-mros_z_publisher_t *mros_z_create_publisher_raw(const char *, const char *t, const char *h)
+mros_z_publisher_t *mros_z_create_publisher_qos(const char *, const char *t, const char *h,
+						const mros_z_qos_t *)
 {
 	g_pub_type = t;
 	g_pub_hash = h;
@@ -45,7 +46,8 @@ int mros_z_publish_raw(mros_z_publisher_t *, const uint8_t *d, size_t n)
 	g_last.assign(d, d + n);
 	return 0;
 }
-mros_z_subscription_t *mros_z_create_subscription_raw(const char *, const char *, const char *,
+mros_z_subscription_t *mros_z_create_subscription_qos(const char *, const char *, const char *,
+						      const mros_z_qos_t *,
 						      mros_z_raw_cb_t cb, void *u)
 {
 	g_subs.push_back({cb, u});

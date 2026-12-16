@@ -28,9 +28,9 @@ template <typename MessageT>
 struct MessageTraits {
 	using Info = mros_z::Info<MessageT>;
 
-	static void *create_publisher(const char *topic)
+	static void *create_publisher(const char *topic, const mros_z_qos_t &qos)
 	{
-		return mros_z_create_publisher_raw(topic, Info::type_name, Info::type_hash);
+		return mros_z_create_publisher_qos(topic, Info::type_name, Info::type_hash, &qos);
 	}
 
 	static int publish(void *handle, const MessageT &msg)
@@ -43,12 +43,12 @@ struct MessageTraits {
 	}
 
 	/* raw_cb は zenoh の受信スレッドから呼ばれる */
-	static void *create_subscription(const char *topic,
+	static void *create_subscription(const char *topic, const mros_z_qos_t &qos,
 					 void (*raw_cb)(const uint8_t *, size_t, void *),
 					 void *user_data)
 	{
-		return mros_z_create_subscription_raw(topic, Info::type_name, Info::type_hash,
-						      raw_cb, user_data);
+		return mros_z_create_subscription_qos(topic, Info::type_name, Info::type_hash,
+						      &qos, raw_cb, user_data);
 	}
 
 	/* 変換に失敗したら nullptr */
