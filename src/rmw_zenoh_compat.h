@@ -51,6 +51,20 @@ int rmw_zenoh_build_service_liveliness(char* buf, size_t buf_len,
                                        const char* type_name,
                                        const char* type_hash);
 
+/* Service Client (entity kind SC) */
+int rmw_zenoh_build_client_liveliness(char* buf, size_t buf_len,
+                                      const char* session_zid, int node_id,
+                                      int client_id, const char* node_name,
+                                      const char* service,
+                                      const char* type_name,
+                                      const char* type_hash);
+
+/* 同じ名前と型の Service Server の liveliness token に一致する key expression */
+int rmw_zenoh_build_service_server_query(char* buf, size_t buf_len,
+                                         const char* service,
+                                         const char* type_name,
+                                         const char* type_hash);
+
 int rmw_zenoh_declare_liveliness_token(const z_loaned_session_t* session,
                                        const char* keyexpr,
                                        z_owned_liveliness_token_t* token);

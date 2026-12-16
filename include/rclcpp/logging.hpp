@@ -18,6 +18,8 @@ private:
 	std::string name_;
 };
 
+inline Logger get_logger(const std::string &name) { return Logger(name); }
+
 } // namespace rclcpp
 
 #define RCLCPP_INFO(logger, fmt, ...) \

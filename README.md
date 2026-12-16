@@ -4,11 +4,61 @@
 
 Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rmw_zenoh）のノードと、Zenoh を介して通信する。
 
-> 状態: **Nucleo-H743ZI2 で `std_msgs/msg/String` の publish / subscribe を実機確認済み**（2026-12-05 時点）。
+> 状態: **Nucleo-H743ZI2 で、Topic（String ほか）、Service、Action、Executor を実機確認済み**（2026-12-09 時点）。ROS 2 公式サンプルの一部は、無修正でビルドできる。
+
+## まとめ（2026-12-09 時点）
+
+### 方針（2つの条件）
+
+1. 本家 [mROS-base/mros-z](https://github.com/mROS-base/mros-z) の README に沿う（Zephyr と zenoh-pico による、rmw_zenoh 経由の ROS 2 相互接続。rclcpp 互換の API）
+2. [mros2-mbed](https://github.com/mROS-base/mros2-mbed) / [mros2-esp32](https://github.com/mROS-base/mros2-esp32) と同等のディレクトリ構造にする（`platform/`、`workspace/`、`LICENSE` など）
+
+### できていること
+
+| 区分 | 内容 |
+|---|---|
+| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 23 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
+| Topic | `String`、`Float32`、`UInt16`、`Twist`、`Pose`、`Image`、`Imu` など（`.msg` から生成） |
+| Service / Action | Service（Server / Client）、Action（Server / Client）。公式サンプルを無修正でビルド（`ros2_talker`、`ros2_listener`、`ros2_action_server` ほか） |
+| 実行 | Timer、`SingleThreadedExecutor`、`spin` |
+| CI | ホストテストと、全サンプルの `nucleo_h743zi` 向けビルド |
+
+### mros2-mbed のサンプルとの対応
+
+| mros2-mbed | mros-z | 状態 |
+|---|---|---|
+| `echoback_string` | `workspace/echoback_string` | 実機確認済み |
+| `echoreply_string` | `workspace/echoreply_string` | 実機確認済み |
+| `pub_float32` | `workspace/pub_float32` | 実機確認済み |
+| `sub_uint16` | `workspace/sub_uint16` | 実機確認済み |
+| `pub_twist` | `workspace/pub_twist` | 実機確認済み |
+| `sub_pose` | `workspace/sub_pose` | 実機確認済み |
+| `pub_image` | `workspace/pub_image` | 実機確認済み（mono8、32x24） |
+| `pub_long_string_sub_crc` | `workspace/pub_long_string_sub_crc` | 実機確認済み（4343 バイトの String を分割して publish、orin の `host/sub_long_string_pub_crc.py` が返す CRC32 と一致。`CONFIG_NET_BUF_TX_COUNT=160` が必要） |
+| `mturtle_teleop` | `workspace/mturtle_teleop` | 実機確認済み（シリアルのキー入力で `/turtle1/cmd_vel` に Twist を publish。orin の標準の `turtlesim` で亀が動くことを確認） |
+| `mturtle_teleop_joy` | - | 未対応。今後実機確認を行う |
+| `pub_camera_image` | - | 未対応。今後実機確認を行う |
+
+mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`cpp_check`、`ros2_*`。
+
+### 確認した環境
+
+- ボード: ST NUCLEO-H743ZI2（Zephyr v4.4.0）、ネットワークは NEC Aterm WR8700N でルータ側の固定 IP
+- ROS 2 側: Jetson Orin Nano（ROS 2 Jazzy、`rmw_zenoh_cpp` 0.2.13）
+- Zenoh: マイコン側 zenoh-pico 1.10.2、ROS 2 側 zenoh-c 1.10.1（詳細は「動作確認の構成」）
+- ビルド用 PC と ROS 2 用 PC は、Ubuntu 24.04 LTS
+
+### 今後の課題
+
+- 未対応のサンプル（上の表）の対応と、実機確認
+- Parameter（[#18](https://github.com/yamati-kz/mrosz-test/issues/18)）と、まれに abort する件（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)）
+- マイコンの時計が約 1% 速い件（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)）
+- ESP32、Raspberry Pi Pico などの他のボードへの対応（確認済みのボードは、現状 NUCLEO-H743ZI2 のみ）
+- ROM / RAM 使用量の削減
 
 ## 当面の対象（#5）
 
-- Topic は `std_msgs/msg/String` のみ
+- Topic、Service、Action（Server / Client）、Executor に対応（Parameter は未対応。#18、#26）
 - Zenoh は client モード
 - 評価ボード: ST Nucleo-H743ZI2（Zephyr のボード名 `nucleo_h743zi`）
 - Zephyr 本体と zenoh-pico は、このリポジトリに含めず、`west.yml` で外から取得する
@@ -21,22 +71,28 @@ mros-z/
 ├── Kconfig              # CONFIG_MROS_Z, CONFIG_MROS_Z_LOCATOR など
 ├── west.yml             # Zephyr と zenoh-pico を外から参照（含めない）
 ├── zephyr/module.yml    # Zephyr モジュールとして登録するための定義
-├── include/mros_z/      # 公開ヘッダ
+├── platform/            # 環境に依存する処理（ネットワーク接続）
+├── include/             # 公開ヘッダ（mros_z の C API、rclcpp 互換、メッセージ型）
 ├── src/                 # mros-z 本体
-└── workspace/           # サンプル（mros2 系と同じ名前の置き場）
-    ├── common/          #   サンプル共通（DHCP 待ちなど）
-    ├── pub_string/      #   /chatter に String を publish
-    └── sub_string/      #   /chatter の String を受信
+├── msgs/ srvs/ actions/ # ヘッダの生成元（tools/mros_z_gen.py）
+├── tests/               # PC 上のテストと、C API のビルド確認
+└── workspace/           # サンプル（C++。mros2 系と同じ名前の置き場）
 ```
 
 ## ビルド手順
 
 前提: Zephyr SDK（Arm 用ツールチェイン）、west、Python venv は導入済みとする。
 
+`west` を使う前に、新しい端末を開くたびに venv を有効にする（venv を `~/zephyrproject/.venv` に作った場合。場所が違うときは読み替える）。
+
+```bash
+source ~/zephyrproject/.venv/bin/activate
+```
+
 ```bash
 # 1. ワークスペースを作る（Zephyr と zenoh-pico が一緒に取得される）
 mkdir ~/mros-z_ws && cd ~/mros-z_ws
-west init -m https://github.com/mROS-base/mros-z --mr main .
+west init -m https://github.com/yamati-kz/mrosz-test --mr main .   # 本家 mROS-base/mros-z に取り込まれたら、その URL に置き換える
 west update
 west zephyr-export
 pip install -r zephyr/scripts/requirements.txt
@@ -46,10 +102,14 @@ west build -b nucleo_h743zi mros-z/workspace/pub_string -p -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 
 # 3. 書き込み
-west flash
+west flash -r openocd
 ```
 
 コンソールは ST-LINK の仮想 COM ポート（115200 8N1）。
+
+```bash
+picocom -q -b 115200 /dev/ttyACM0   # 終了は Ctrl+A のあと Ctrl+X
+```
 
 ## CI（#8）
 
@@ -58,7 +118,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` の全サンプル 16 本を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` の全サンプル 23 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -78,11 +138,29 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ビルド用 PC | Ubuntu（x86） |
 | ROS 2 側 | Jetson Orin（ARM）、ROS 2 Jazzy |
 
-このリポジトリ（テスト用）から取得する場合は、`west init` の URL を次に置き換える。
+Zenoh 関連のバージョン（2026-12-15 時点）:
+
+| 側 | Zenoh の実装 | バージョン |
+|---|---|---|
+| NUCLEO-H743ZI2 | zenoh-pico | 1.10.2 |
+| Jetson Orin Nano | zenoh-c（`rmw_zenoh_cpp` 0.2.13 経由） | 1.10.1 |
+
+詳細（コミットとパッケージの版）:
+
+| 側 | 項目 | バージョン |
+|---|---|---|
+| マイコン | zenoh-pico | 1.10.2（本家 eclipse-zenoh/zenoh-pico、コミット `6a881c2`）。2026-12-15 までは fork（takasehideki/zenoh-pico の `1.8.0_patch`、`1193d97`）の 1.8.0 |
+| ROS 2（orin、arm64） | `ros-jazzy-rmw-zenoh-cpp`（ルータ `rmw_zenohd` を含む） | `0.2.13-1noble.20261105.104459` |
+| ROS 2（orin、arm64） | `ros-jazzy-zenoh-cpp-vendor` | `0.2.13-1noble.20261104.160025` |
+
+ROS 2 側は `apt list --installed 2>/dev/null | grep -i zenoh` で確認する。
+zenoh-c の版は、次で確認する。
 
 ```bash
-west init -m https://github.com/yamati-kz/mrosz-test --mr main .
+grep -rn 'define ZENOH_C' /opt/ros/jazzy/opt/zenoh_cpp_vendor/include
 ```
+
+本家（`mROS-base/mros-z`）には、まだ `west.yml` がない。取り込まれるまでは、このリポジトリの URL を使う。
 
 ### 書き込み
 
@@ -131,7 +209,51 @@ export RMW_IMPLEMENTATION=rmw_zenoh_cpp
 ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 ```
 
-コンソールに `sub_string: received: hello from orin` が表示される。
+コンソールに `[INFO] [mros_z_node]: I heard: 'hello from orin'` が表示される。
+
+## ルータとの接続の維持（lease、#42）
+
+ボードの zenoh-pico は、ルータから lease の間に何も受信しないと、接続が切れたと判断して閉じ、再接続する。
+
+| 側 | lease | keepalive |
+|---|---|---|
+| rmw_zenohd（rmw_zenoh_cpp 0.2.13 の既定） | 60000 ms | `keep_alive: 2` → 30 秒ごと |
+| zenoh-pico の既定（1.10.2 は `CONFIG_ZENOH_PICO_TRANSPORT_LEASE`、1.8.0 は `Z_TRANSPORT_LEASE`） | 10000 ms | 約 3.3 秒ごと |
+
+zenoh-pico は、接続のときに自分とルータの lease の小さいほうを使う。既定のままだと、ルータが 30 秒ごとにしか送らないのに 10 秒で判断するため、セッションが 20〜30 秒ごとに切れて再接続していた（[#42](https://github.com/yamati-kz/mrosz-test/issues/42)。再接続の途中で `abort()` することもあった）。
+
+そこで、mros-z の Kconfig `CONFIG_MROS_Z_ZENOH_LEASE_MS`（既定 60000）で、ボードの lease を設定できるようにした。
+
+- しくみ: mros-z の Kconfig が、zenoh-pico の `CONFIG_ZENOH_PICO_TRANSPORT_LEASE` の既定を `CONFIG_MROS_Z_ZENOH_LEASE_MS` の値にする。設定するのは `CONFIG_MROS_Z_ZENOH_LEASE_MS` だけにする（2 つの値が違うと、ビルドを止める）
+  - zenoh-pico 1.8.0 のときは、lease が生成済みのヘッダ `include/zenoh-pico/config.h` に直接書かれていたため、mros-z の CMake が `Z_TRANSPORT_LEASE` の行だけを置き換えたヘッダを作っていた（#43）。1.10.2 では不要になった
+- 受信のタイムアウト（`CONFIG_NET_CONTEXT_RCVTIMEO`）: mros-z の Kconfig が有効にする。zenoh-pico は TCP の受信に 100 ms のタイムアウト（`SO_RCVTIMEO`）を設定するが、Zephyr ではこのオプションが無いと設定が失敗し、zenoh-pico はそれを無視する。zenoh-pico 1.10.2 では受信・keepalive・lease の判定が 1 つのスレッドで順に動くので、受信がブロックしたままになると、ルータが応答しなくなっても lease で検知できなかった（実機で確認。1.8.0 は lease が別のスレッドだったので影響がなかった）
+- 副作用: ルータが応答しなくなってから切断を検知するまで、lease の 1〜2 倍（60〜120 秒）かかる。zenoh-pico（`src/transport/unicast/lease.c`）は、lease の周期ごとに「前の判定から何か受信したか」を見るだけなので、直前の判定の後に受信があると、次の判定まで切れない。TCP が切れた場合（ルータの再起動など）は、keepalive の送信の失敗か次の判定で、数秒〜十数秒で検知する（実機では、ルータの強制終了の 7〜8 秒後に検知した）
+- ルータの keepalive を短くする場合（ルータの設定を変える場合）は、`-DCONFIG_MROS_Z_ZENOH_LEASE_MS=10000` などで戻せる
+
+zenoh-pico のログ（lease 切れは `Closing session because it has expired after ...ms`）は、次のビルドオプションで出る（出力先を `printk` にしないと出ない）。
+
+```bash
+west build ... -- -DEXTRA_CFLAGS="-DZENOH_DEBUG=2 -DZENOH_LOG_PRINT=printk"
+```
+
+### 実機での確認（zenoh-pico 1.10.2、2026-12-15、NUCLEO-H743ZI2 と orin、lease 60000）
+
+| 試験 | 結果 |
+|---|---|
+| rmw_zenohd を 130 秒止めて（SIGSTOP）から終わらせる（5 回、mturtle_teleop_joy。うち 3 回はこのブランチの設定のまま） | 止めてから 83〜109 秒後に lease 切れを検知し、ルータを終わらせて（SIGKILL）から 6〜11 秒で再接続（systemd がルータを起動し直す時間を含む）。その後の購読者が 10 Hz で抜けなく受信。`abort()` 0 回。`CONFIG_NET_CONTEXT_RCVTIMEO` が無いと、130 秒の間 lease で検知できなかった |
+| lease 2000 で、orin の購読者の出し入れを 40 回繰り返す（mturtle_teleop_joy、#42 の再現の条件、このブランチの設定のまま） | `abort()` 0 回、40 回とも 20 秒で 99〜101 通を受信（1.8.0 では、再接続の途中の `assert` で止まることがあった。1.10.2 は再接続の作りが新しい） |
+| 23 サンプル（`tools/hw_test.sh`、相手役は orin、このブランチの設定のまま） | 22 本が合格。action_client_fibonacci は、直前に同じ名前の Action Server のファームを動かしていたため、最初の goal だけ失敗した（下の「トラブル対処」。1.8.0 でも同じ。単独で試すと 12 回とも合格） |
+
+### 実機での確認（zenoh-pico 1.8.0 のとき、2026-12-15、NUCLEO-H743ZI2 と orin、lease 60000）
+
+| 試験 | 結果 |
+|---|---|
+| mturtle_teleop_joy（`feature/mturtle-teleop-joy` のサンプル）を約 12 分。orin の購読者を 20 秒起動・5 秒停止を 28 回 | lease 切れ 0 回、`abort()` 0 回。受信は毎回 10 秒あたり 100〜101 通。lease 10000 では、同じ試験で 75 秒〜6 分半で `abort()` していた |
+| rmw_zenohd を 40 秒止めて（SIGSTOP）から終わらせ、systemd に起動し直させる（5 回） | 5 回とも、数秒で切断を検知して再接続し、その後の購読者が 20 秒で 201 通を受信。`abort()` 0 回 |
+| pub_string、mturtle_teleop を各 2 分（lease 60000 と 10000 で比較） | 受信数は同じ（pub_string 121 通、mturtle_teleop は cmd_vel 33 通と `TURTLE MOVED`）。ルータから見たボードの接続は、60000 では 2 分間 1 本のまま、10000 では約 30 秒ごとに張り直し |
+| client_add_two_ints を 2 分（同上） | どちらも 122 回成功、失敗 0 回（応答を毎秒受け取るので、10000 でも切れなかった） |
+
+1.8.0 のときは、再接続の途中の `abort()`（zenoh-pico の assert）そのものは直していなかった（原因は #42 に記録、1.8.0 向けの修正案は `patches/zenoh-pico-1.8.0/`）。1.10.2 では再接続の作りが変わり、上の表のとおり起きていない。
 
 ## 確認結果
 
@@ -144,13 +266,15 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 
 | 症状 | 対処 |
 |---|---|
-| `Command 'west' not found` | Zephyr の venv を有効にする |
+| `Command 'west' not found` | Zephyr の venv を有効にする（`source ~/zephyrproject/.venv/bin/activate`） |
 | `STM32_Programmer_CLI not found` | `west flash -r openocd` |
 | openocd で `read_memory ... failed` | 表示されても `wrote ... bytes` と起動ログが出れば書き込めている |
 | `net_dhcpv4_start` の incompatible pointer type | `net_if.h` を `dhcpv4.h` より先に include する（修正済み） |
 | `ros2 topic echo` の Ctrl+C で `rcl_shutdown already called` | 終了時のメッセージで、受信には影響なし |
+| 20〜30 秒ごとに再接続する（zenoh-pico のログに `Closing session because it has expired after 10000ms`） | ボードの lease がルータの keepalive の間隔より短い。`CONFIG_MROS_Z_ZENOH_LEASE_MS`（既定 60000）を確認する（「ルータとの接続の維持」） |
+| 書き込みの直後、Client の最初の呼び出し（`send_goal` など）だけ返事がない（`no response to send_goal`） | 書き込み（リセット）の前のファームが、同じ名前の Server だった。ルータは、古いボードのセッションと Server を、lease 切れ（60〜120 秒）か TCP の切断に気づくまで残すので、新しいボードが古い Server を見つけて呼んでしまう。2 回目以降は通る。直前のファームと名前が重なる試験では、間を空けるか、最初の失敗を許す（1.8.0 と 1.10.2 のどちらでも、実機で 3 回中 3 回起きた） |
 
-## 残作業
+## 残作業（初期の確認項目）
 
 - [x] Nucleo-H743ZI2 でビルドを通す
 - [x] `pub_string` → ROS 2（rmw_zenoh_cpp）の `ros2 topic echo /chatter` で受信
@@ -166,8 +290,8 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | Issue | 内容 | 状態 | サンプル |
 |---|---|---|---|
 | A | C++17 の土台 | 完了（2026-12-06） | `workspace/cpp_check` |
-| B | Node と Publisher | 完了（2026-12-06） | `workspace/pub_string_cpp` |
-| C | Subscription と spin | 完了（2026-12-06） | `workspace/sub_string_cpp` |
+| B | Node と Publisher | 完了（2026-12-06） | `workspace/pub_string` |
+| C | Subscription と spin | 完了（2026-12-06） | `workspace/sub_string` |
 | D | Timer と talker/listener の検証 | 完了（2026-12-06） | `workspace/ros2_talker`、`workspace/ros2_listener` |
 
 ### 層の構造と、C / C++ の使い分け
@@ -205,7 +329,7 @@ west flash -r openocd
 `include/rclcpp/` と `include/std_msgs/msg/string.hpp` に、rclcpp 互換のヘッダを置く。
 
 ```bash
-west build -b nucleo_h743zi mros-z/workspace/pub_string_cpp -p -- \
+west build -b nucleo_h743zi mros-z/workspace/pub_string -p -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 west flash -r openocd
 ```
@@ -220,12 +344,12 @@ west flash -r openocd
 - ノード名は `CONFIG_MROS_Z_NODE_NAME` で固定（`Node("xxx")` の名前は無視して警告）
 - QoS は無視（深さの指定は受け取るだけ。Publisher は RELIABLE / KEEP_LAST 7 の固定値）
 - メッセージ型は `std_msgs::msg::String` のみ
-- `rclcpp::init` の前に、IPv4 アドレスの取得を済ませておく（サンプルは `net_helper_wait_ipv4`）
+- `rclcpp::init` の前に、IPv4 アドレスの取得を済ませておく（サンプルは `mros_z_platform_network_connect`）
 
 ### Issue C: Subscription と spin
 
 ```bash
-west build -b nucleo_h743zi mros-z/workspace/sub_string_cpp -p -- \
+west build -b nucleo_h743zi mros-z/workspace/sub_string -p -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 west flash -r openocd
 ```
@@ -281,15 +405,106 @@ west flash -r openocd
 
 未解決（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)）: 周期が約 1% 速い（マイコンの 500 ms が、実時間で約 495 ms）。以前の C 版サンプルの受信間隔（約 1.010 秒）と同じ向き・同じ大きさで、タイマの実装ではなく、マイコンの時計設定（Zephyr が想定する CPU 周波数と実際の周波数のずれ）が原因とみられる。別 Issue で調べる。
 
+## echoback_string（mros2-mbed / mros2-esp32 と同じサンプル）
+
+マイコンが `/to_linux` へ String を 1 秒周期で publish し、ROS 2 側が折り返した `/to_stm` を subscribe して表示する。
+
+```bash
+west build -p always -b nucleo_h743zi mros-z/workspace/echoback_string -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+picocom -q -b 115200 /dev/ttyACM0
+```
+
+ROS 2 側（`rmw_zenohd` を起動した状態で）、`/to_linux` を `/to_stm` へ折り返す。
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 run topic_tools relay /to_linux /to_stm
+```
+
+コンソールに `publishing msg: 'Hello from mros-z onto STM32: N'` と `subscribed msg: 'Hello from mros-z onto STM32: N'` が、同じ番号で出れば合格。
+
+## echoreply_string（mros2-mbed / mros2-esp32 と同じサンプル）
+
+マイコンが `/to_stm` の String を subscribe し、受信した内容をそのまま `/to_linux` へ publish して返す。`echoback_string` と対になる。
+
+```bash
+west build -p always -b nucleo_h743zi mros-z/workspace/echoreply_string -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+picocom -q -b 115200 /dev/ttyACM0
+```
+
+ROS 2 側（`rmw_zenohd` を起動した状態で、端末ごとに `source` と `export` が必要）。
+
+```bash
+# 端末 1: 返ってきた内容を表示する
+ros2 topic echo /to_linux std_msgs/msg/String
+
+# 端末 2: マイコンへ送る
+ros2 topic pub -r 1 /to_stm std_msgs/msg/String "{data: 'hello'}"
+```
+
+マイコンに `subscribed msg: 'hello'` と `publishing msg: 'hello'` が出て、端末 1 に `data: hello` が届けば合格。
+
+## mturtle_teleop（mros2-mbed と同じサンプル）
+
+マイコンのシリアルコンソールから 1 文字ずつ読み、`/turtle1/cmd_vel` へ `geometry_msgs/msg/Twist` を publish する。キー配置は `teleop_twist_keyboard` と同じ（初期値は speed 0.5、turn 1.0）。
+
+| キー | 動作 |
+|---|---|
+| `u` `i` `o` / `j` `k` `l` / `m` `,` `.` | 進む向き（`i` 前進、`,` 後退、`j` / `l` 左右に回転、`k` 停止、`u` `o` `m` `.` は前進・後退しながら回転） |
+| `q` / `z` | 並進と回転の速さを 10% 上げる / 下げる |
+| `w` / `x` | 並進の速さだけを 10% 上げる / 下げる |
+| `e` / `c` | 回転の速さだけを 10% 上げる / 下げる |
+
+```bash
+west build -p always -b nucleo_h743zi mros-z/workspace/mturtle_teleop -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+picocom -q -b 115200 /dev/ttyACM0   # ここでキーを押す
+```
+
+ROS 2 側（`rmw_zenohd` を起動した状態で）、turtlesim を起動する。
+
+```bash
+ros2 run turtlesim turtlesim_node
+```
+
+- キー入力は Zephyr の `console_getchar()`（`CONFIG_CONSOLE_SUBSYS`、`CONFIG_CONSOLE_GETCHAR`）で読む。publish は入力を待つ `main()` のループから行い、`spin` は使わない
+- mros2-mbed では QoS の都合で mROS 用の `mturtlesim` が必要だったが、rmw_zenoh では標準の `turtlesim` で動いた
+- mros2-mbed との差分: CR / LF は無視する（端末の Enter で `ERROR: wrong command` が出ないように）。ノード名は他のサンプルと同じ `mros_z_node`
+
+### 実機での確認（2026-12-14、NUCLEO-H743ZI2 と orin）
+
+`tools/hw_test.sh` の `-s`（シリアルへのキー送信）と `PEER_EXPECT`（相手役の出力の判定）で、自動で確認した。orin 側は、画面なしで `turtlesim_node` を起動し、`workspace/mturtle_teleop/host/watch_turtle.py` で `/turtle1/cmd_vel` と `/turtle1/pose` を見る。
+
+```bash
+export PEER_CMD="ssh orin '. ~/ros2env.sh; (QT_QPA_PLATFORM=offscreen ros2 run turtlesim turtlesim_node >/dev/null 2>&1 &); sleep 3; python3 -u - --mturtle-watch' < workspace/mturtle_teleop/host/watch_turtle.py"
+export PEER_KILL="ssh orin \"pkill -f -- 'mturtle-watch|turtlesim_node'\""
+export PEER_EXPECT="TURTLE MOVED" SEND_DELAY=10
+tools/hw_test.sh mturtle_teleop -s 'iiiijjq,kxuoml.ec' -e "currently: speed 0.4950 / turn 1.0890" -t 90
+```
+
+| 項目 | 結果 |
+|---|---|
+| publish と受信 | マイコンの publish 13 回を、orin で 13 回とも受信。値も一致（例: `q` の後の `,` は `linear.x=-0.5500`、`x` の後の `u` は `linear.x=0.4950 angular.z=1.1000`） |
+| turtlesim | `/turtle1/pose` が初期位置（x=5.544）から動いた（`TURTLE MOVED x=5.648`） |
+| 速さの変更 | `q` `x` `e` `c` の後の表示が `speed 0.4950 / turn 1.0890` で、計算どおり |
+
+注: orin 側の購読が立ち上がる前にキーを送ると、最初の数回の cmd_vel が届かなかった（購読が始まった後は取りこぼしなし。18 回中 18 回）。そのため `SEND_DELAY=10` で、キーを送る前に待つ。
+
 ## メッセージ型の追加（String 以外）
 
 mros2-mbed / mros2-esp32 のサンプルが使う型に対応した。`.msg` から、構造体、CDR の変換、型名、型ハッシュを持つヘッダを生成する。
 
 | パッケージ | 型 | サンプル |
 |---|---|---|
-| `std_msgs` | `String`、`Bool`、`Int32`、`Float32`、`Float64`、`UInt16`、`UInt32`、`Header` | `pub_float32_cpp`、`sub_uint16_cpp`（`pub_string_cpp` など） |
-| `geometry_msgs` | `Vector3`、`Point`、`Quaternion`、`Pose`、`Twist` | `pub_twist_cpp`（`/cmd_vel`）、`sub_pose_cpp`（`/pose`） |
-| `sensor_msgs` | `Image`、`Imu` | `pub_image_cpp`（`/image`、mono8 の 32x24）、`pub_imu_cpp` / `sub_imu_cpp`（`/imu`） |
+| `std_msgs` | `String`、`Bool`、`Int32`、`Float32`、`Float64`、`UInt16`、`UInt32`、`Header` | `pub_float32`、`sub_uint16`（`pub_string` など） |
+| `geometry_msgs` | `Vector3`、`Point`、`Quaternion`、`Pose`、`Twist` | `pub_twist`（`/cmd_vel`）、`sub_pose`（`/pose`） |
+| `sensor_msgs` | `Image`、`Imu` | `pub_image`（`/image`、mono8 の 32x24）、`pub_imu` / `sub_imu`（`/imu`） |
 | `builtin_interfaces` | `Time` | （`Header` と `Image` が使う） |
 
 使い方は、これまでの API と同じ。
@@ -360,13 +575,13 @@ python3 tools/mros_z_gen.py --msgs-dir /opt/ros/jazzy/share --only sensor_msgs/m
 
 実機・ROS 2 での確認（2026-12-07、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）:
 
-固定長配列 `float64[9]` を 3 つ持つ `sensor_msgs/Imu` で確認した（サンプル: `pub_imu_cpp`、`sub_imu_cpp`）。
+固定長配列 `float64[9]` を 3 つ持つ `sensor_msgs/Imu` で確認した（サンプル: `pub_imu`、`sub_imu`）。
 
 | 項目 | 結果 |
 |---|---|
 | 型ハッシュ（`--verify-ros`） | `sensor_msgs/msg/Imu` が ROS 2 Jazzy の値（`RIHS01_7d9a00ff...`）と一致。`ros2 topic info -v /imu` の表示も同じ |
-| 送信（`pub_imu_cpp`） | 動作。orin の `ros2 topic echo /imu sensor_msgs/msg/Imu` で、3 つの配列 27 要素（0.0〜0.8、1.0〜1.8、2.0〜2.8）が添字の順に届いた。`frame_id`、`linear_acceleration.z` も一致 |
-| 受信（`sub_imu_cpp`） | 動作。orin の `ros2 topic pub -r 1 /imu ...` を、マイコンが 49 回送信に対して 49 回、すべて同じ値で受信した |
+| 送信（`pub_imu`） | 動作。orin の `ros2 topic echo /imu sensor_msgs/msg/Imu` で、3 つの配列 27 要素（0.0〜0.8、1.0〜1.8、2.0〜2.8）が添字の順に届いた。`frame_id`、`linear_acceleration.z` も一致 |
+| 受信（`sub_imu`） | 動作。orin の `ros2 topic pub -r 1 /imu ...` を、マイコンが 49 回送信に対して 49 回、すべて同じ値で受信した |
 
 - `0.30000000000000004` などの表示は、サンプルが `0.1 * i` を倍精度で計算した結果で、誤差ではない
 - 起動済みのルータがあると、`rmw_zenohd` の再起動は `Address already in use` になる（動作には影響しない）
@@ -382,11 +597,11 @@ python3 tools/mros_z_gen.py --msgs-dir /opt/ros/jazzy/share --only sensor_msgs/m
 | 型ハッシュ 15 型（`--verify-ros`） | 一致 |
 | PC 上のホストテスト（CDR のバイト列、境界、不正な入力） | 合格 |
 | `String`（`ros2_talker`、既存サンプルの回帰） | 動作、orin で受信 |
-| `Twist` 送信（`pub_twist_cpp`） | 動作、orin の `ros2 topic echo /cmd_vel geometry_msgs/msg/Twist` で、マイコンのログと同じ値を受信 |
-| `Pose` 受信（`sub_pose_cpp`） | 動作、orin の `ros2 topic pub /pose` の値（position 1,2,3、orientation 0,0,0,1）を、マイコンが同じ値で受信 |
-| `UInt16` 受信（`sub_uint16_cpp`） | 動作、orin の `ros2 topic pub /uint16` の 1234 と 65535 を、マイコンが同じ値で受信（符号なしの 2 バイトを確認） |
-| `Float32` 送信（`pub_float32_cpp`） | 動作、orin の `ros2 topic echo /float32` で、0.0 から 0.5 ずつ増える値を受信 |
-| `Image` 送信（`pub_image_cpp`） | 動作、orin の `ros2 topic echo /image --no-arr` で、24x32、mono8、step 32、data 768 バイト、`header.stamp` が 1 秒ずつ増えるのを受信 |
+| `Twist` 送信（`pub_twist`） | 動作、orin の `ros2 topic echo /cmd_vel geometry_msgs/msg/Twist` で、マイコンのログと同じ値を受信 |
+| `Pose` 受信（`sub_pose`） | 動作、orin の `ros2 topic pub /pose` の値（position 1,2,3、orientation 0,0,0,1）を、マイコンが同じ値で受信 |
+| `UInt16` 受信（`sub_uint16`） | 動作、orin の `ros2 topic pub /uint16` の 1234 と 65535 を、マイコンが同じ値で受信（符号なしの 2 バイトを確認） |
+| `Float32` 送信（`pub_float32`） | 動作、orin の `ros2 topic echo /float32` で、0.0 から 0.5 ずつ増える値を受信 |
+| `Image` 送信（`pub_image`） | 動作、orin の `ros2 topic echo /image --no-arr` で、24x32、mono8、step 32、data 768 バイト、`header.stamp` が 1 秒ずつ増えるのを受信 |
 
 - `Twist` で、`double` の 8 バイト境界と、入れ子の構造体（`linear` / `angular`）の CDR 変換が、ROS 2 側と合うことを確認した
 - `Pose` で、入れ子の構造体の受信（CDR の読み取り）も、ROS 2 側の送信と合うことを確認した
@@ -395,7 +610,7 @@ python3 tools/mros_z_gen.py --msgs-dir /opt/ros/jazzy/share --only sensor_msgs/m
 - ビルド時に、ルータの locator を指定する（既定値は `192.168.11.2`）。書き込みは、openocd を指定する
 
 ```bash
-west build -p always -b nucleo_h743zi mros-z/workspace/sub_pose_cpp -- -DCONFIG_MROS_Z_LOCATOR=\"tcp/192.168.0.11:7447\"
+west build -p always -b nucleo_h743zi mros-z/workspace/sub_pose -- -DCONFIG_MROS_Z_LOCATOR=\"tcp/192.168.0.11:7447\"
 west flash --runner openocd
 ```
 
@@ -404,16 +619,16 @@ west flash --runner openocd
 ```bash
 source /opt/ros/jazzy/setup.bash
 export RMW_IMPLEMENTATION=rmw_zenoh_cpp
-ros2 topic echo /cmd_vel geometry_msgs/msg/Twist                  # pub_twist_cpp
-ros2 topic pub -r 1 /pose geometry_msgs/msg/Pose "{position: {x: 1.0, y: 2.0, z: 3.0}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}}"   # sub_pose_cpp
-ros2 topic pub -r 1 /uint16 std_msgs/msg/UInt16 "{data: 1234}"    # sub_uint16_cpp
-ros2 topic echo /float32 std_msgs/msg/Float32                     # pub_float32_cpp
-ros2 topic echo /image sensor_msgs/msg/Image --no-arr             # pub_image_cpp
+ros2 topic echo /cmd_vel geometry_msgs/msg/Twist                  # pub_twist
+ros2 topic pub -r 1 /pose geometry_msgs/msg/Pose "{position: {x: 1.0, y: 2.0, z: 3.0}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}}"   # sub_pose
+ros2 topic pub -r 1 /uint16 std_msgs/msg/UInt16 "{data: 1234}"    # sub_uint16
+ros2 topic echo /float32 std_msgs/msg/Float32                     # pub_float32
+ros2 topic echo /image sensor_msgs/msg/Image --no-arr             # pub_image
 ```
 
 ### Service Server（#11）
 
-Service **Server** に対応した（Client は未対応）。ROS 2 の Service は、zenoh の queryable として提供する（rmw_zenoh 互換）。
+Service **Server** に対応した（Client は「Service Client」の節を参照）。ROS 2 の Service は、zenoh の queryable として提供する（rmw_zenoh 互換）。
 `ros2 service call` などの ROS 2 側の Client から、マイコンの Service を呼べる。
 
 ```cpp
@@ -435,10 +650,10 @@ rclcpp::spin(node);
 - 受信した Request は、返信するまで保持する。個数の上限は `CONFIG_MROS_Z_MAX_PENDING_REQUESTS`（既定 4）。超えたときは、古いものから返信せずに捨てる（クライアントはタイムアウトする）。Service の個数の上限は `CONFIG_MROS_Z_MAX_SERVICES`（既定 4）
 - `.srv` からの生成: `srvs/<パッケージ>/srv/<型名>.srv` を置いて `python3 tools/mros_z_gen.py` を実行すると、`include/<パッケージ>/srv/<snake_case>.hpp` ができる。`--only example_interfaces/srv/AddTwoInts --msgs-dir <DIR>` のように、`.msg` と同じ使い方で、任意の場所の `.srv` も生成できる
 - Service の型ハッシュは、Request / Response と、rosidl が足す Event の型記述から計算する。`example_interfaces/srv/AddTwoInts` は、rmw_zenoh のドキュメントにある値（`RIHS01_e118de6b...`）と一致する。ROS 2 が入った PC では、`--verify-ros /opt/ros/jazzy/share` で照合できる
-- 制限: QoS は rmw_zenoh の既定値で固定、`rmw_request_id_t` 付きのコールバックには未対応、Client（`create_client`）は未対応
+- 制限: QoS は rmw_zenoh の既定値で固定、`rmw_request_id_t` 付きのコールバックには未対応、Client（`create_client`）は「Service Client」の節を参照
 
 ```bash
-west build -b nucleo_h743zi mros-z/workspace/service_add_two_ints_cpp -p -- \
+west build -b nucleo_h743zi mros-z/workspace/service_add_two_ints -p -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 west flash -r openocd
 ```
@@ -479,11 +694,11 @@ executor.spin();
 
 - コールバックはすべて、`spin` を呼んだ 1 つのスレッドで、順に実行する。コールバックの中で時間のかかる処理をすると、ほかのコールバックが待たされる
 - 従来の `rclcpp::spin(node)` / `rclcpp::spin_some(node)` は、そのまま使える（`spin(node)` は、`SingleThreadedExecutor` と同じ動作）
-- 未対応: `MultiThreadedExecutor`、`spin_all`、`spin_until_future_complete`（Client と Future がないため）、`CallbackGroup`。ノード名は `CONFIG_MROS_Z_NODE_NAME` で 1 つに固定のため、複数ノードを使っても、ROS 2 のグラフには 1 つのノードとして見える
-- サンプル: `workspace/executor_cpp`（タイマで `/chatter` に publish し、`/reply` を受信する）
+- 未対応: `MultiThreadedExecutor`、`spin_all`、`CallbackGroup`（`spin_until_future_complete` は「Service Client」の節を参照）。ノード名は `CONFIG_MROS_Z_NODE_NAME` で 1 つに固定のため、複数ノードを使っても、ROS 2 のグラフには 1 つのノードとして見える
+- サンプル: `workspace/executor`（タイマで `/chatter` に publish し、`/reply` を受信する）
 
 ```bash
-west build -b nucleo_h743zi mros-z/workspace/executor_cpp -p -- \
+west build -b nucleo_h743zi mros-z/workspace/executor -p -- \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
 west flash -r openocd
 ```
@@ -501,7 +716,9 @@ ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソ�
 | Subscription | orin の `ros2 topic pub -r 1 /reply ...` を、マイコンが `I heard: 'hello'` として受信 |
 | 同時動作 | タイマの `Publishing: ...` と `I heard: ...` が、1 つの `spin` の中で交互に実行された |
 
-### Parameter（#18）
+## Parameter（#18）
+
+> **注意（#26）:** パラメータの `set` のあとに、まれにボードが `abort()` で落ちることがある（原因は調査中）。`ros2 param set` を使う用途では、この点に注意すること。詳細は下の「既知の問題（#26）」を参照。
 
 `rclcpp::Node` のパラメータ API と、`ros2 param` から操作できる Parameter Services を実装した。
 最初にパラメータ API を使った時点で、`<node>/get_parameters` など 6 つの Service と `/parameter_events` の Publisher を作る（使わなければ、何も作らない）。
@@ -567,8 +784,248 @@ ros2 topic echo /parameter_events
 
 落ちた状態を、リセットせずにデバッガから読む手順は、#26 に書いてある。
 
+## Service Client
 
-### 残りの作業
+**状態: Nucleo-H743ZI2 の実機で確認済み（2026-12-08）。**
 
-- 確認後に、`feature/msg-types` を `main` に反映する
-- 周期が約 1% 速い件は、#20 で扱う
+ROS 2 の Service を、マイコンから呼び出す。ROS 2 チュートリアルの `add_two_ints_client` と同じ書き方。Action Client（#29）の土台でもある。
+
+```cpp
+auto client = node->create_client<example_interfaces::srv::AddTwoInts>("add_two_ints");
+while (!client->wait_for_service(1s)) { /* 待つ */ }
+auto result = client->async_send_request(request);
+if (rclcpp::spin_until_future_complete(node, result, 5s) == rclcpp::FutureReturnCode::SUCCESS) {
+    // result.get()->sum
+}
+```
+
+- C API: `mros_z_create_client_raw`、`mros_z_client_call_raw`、`mros_z_client_server_is_ready`（`mros_z.h`）
+- `async_send_request(request, callback)` の形も使える。コールバックは `spin` の中で呼ぶ
+- Client の個数の上限は `CONFIG_MROS_Z_MAX_CLIENTS`（既定 4）、結果待ちの呼び出しの上限は `CONFIG_MROS_Z_MAX_PENDING_CALLS`（既定 4）
+
+制限:
+
+- 戻り値の future は `std::future` ではない。`get()` は待たないので、`spin_until_future_complete` の後か、コールバックの中で使う
+- Response がないまま終わった呼び出し（Server がいない、10 秒の時間切れ）は、`failed()` が true になり、`spin_until_future_complete` は `TIMEOUT` を返す。コールバックは呼ばない
+- `spin_until_future_complete` は、コールバックの中から呼ばない
+- Client と future は、spin のスレッドから使う
+- 公式の `examples_rclcpp_minimal_client` の無修正ビルドは未対応
+
+確認の手順（`workspace/client_add_two_ints` は、1 秒ごとに呼び出して、結果を表示する）:
+
+```bash
+# ビルドと書き込み
+west build -p always -b nucleo_h743zi mros-z/workspace/client_add_two_ints -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+
+# ROS 2 側（rmw_zenohd を起動した状態で）
+source /opt/ros/jazzy/setup.bash
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 run demo_nodes_cpp add_two_ints_server
+```
+
+| 試験 | 合格の目安 |
+|---|---|
+| Server を起動する前 | マイコンに `service not available, waiting again...` が出続ける |
+| 正常系 | orin に `Incoming request`、マイコンに `2 + 3 = 5` が出る |
+| 繰り返し（100 回以上） | `call failed` が出ず、停止しない |
+| Server を止めて、また起動する | 待ちに戻り、起動すると呼び出しが再開する |
+
+実機での確認結果（2026-12-08、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp、`demo_nodes_cpp add_two_ints_server`）:
+
+| 項目 | 結果 |
+|---|---|
+| Server を起動する前 | `service not available, waiting again...`（4 分以上続けても停止しない） |
+| 繰り返し | 573 回の呼び出しがすべて成功（失敗 0 回、診断版で測定） |
+| Server の停止と再起動（7 回以上） | 停止を検出し、起動すると呼び出しが再開 |
+| zenoh 用ヒープの使用量（診断版で測定） | 呼び出し中は一定。再起動をはさんで約 9.3〜10.1 KB の範囲で、増え続けない |
+
+実機で見つけて直した不具合: はじめは、Server の有無を毎回 `z_liveliness_get` で問い合わせていた。Server がいるときは 1 回ごとに zenoh 用ヒープが 408 バイト増え、約 300 回の呼び出しで使い切って `abort()` した。今は、Client を作るときに `z_liveliness_declare_subscriber` を 1 回登録して、Server の出入りを通知で受け取る。**このリポジトリの zenoh-pico では、`z_liveliness_get` を繰り返し呼ばないこと。**
+
+## Action Server（#17）
+
+**状態: Goal → Feedback → Result と Cancel を、Nucleo-H743ZI2 の実機で確認済み（2026-12-08）。**
+
+`example_interfaces/action/Fibonacci` の Action Server に対応する（Goal → Feedback → Result、Cancel）。使い方は `include/rclcpp_action/rclcpp_action.hpp` と `workspace/action_fibonacci` を参照。
+
+制限:
+
+- Cancel の時刻指定は、マイコンの起動からの経過時間と比べるため、ROS 2 側の時刻を指定すると実行中の Goal すべてが対象になる
+- Action Client は「Action Client（#29）」の節を参照
+- ROS 2 公式の `minimal_action_server` の無修正ビルドは「公式の Action Server を無修正でビルドする（#30）」の節を参照
+- `ServerGoalHandle` は、spin のスレッドから使う
+- `status` の QoS は TRANSIENT_LOCAL ではない
+
+確認の手順:
+
+```bash
+# 型ハッシュの照合（ROS 2 の PC で。全部 OK になること）
+python3 tools/mros_z_gen.py --verify-ros /opt/ros/jazzy/share
+
+# ビルドと書き込み
+west build -p always -b nucleo_h743zi mros-z/workspace/action_fibonacci -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+
+# ROS 2 側
+source /opt/ros/jazzy/setup.bash
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 action list -t
+ros2 action info /fibonacci
+ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 5}" --feedback
+```
+
+| 試験 | 合格の目安 |
+|---|---|
+| 発見 | `ros2 action info /fibonacci` に Action server が 1 つ出る |
+| 正常系 | Feedback が順に届き、結果が `[0, 1, 1, 2, 3, 5]`、`SUCCEEDED` |
+| 長い Goal（`order: 30`） | 10 秒を超えても Result が返る |
+| 実行中に 2 個目の Goal | 拒否され、1 個目は続く |
+| 繰り返し（100 回以上） | `abort()` や停止がなく、Request の枠が枯れない（#26 も参照） |
+
+実機での確認結果（2026-12-08、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）:
+
+| 項目 | 結果 |
+|---|---|
+| 型ハッシュ（`--verify-ros`、25 件） | すべて一致 |
+| 発見 | `ros2 action info /fibonacci` に `/mros_z_node` が Action server として表示された |
+| 正常系（`order: 5`） | Feedback 4 回、結果 `[0, 1, 1, 2, 3, 5]`、`SUCCEEDED` |
+| 長い Goal（`order: 30`） | Feedback 29 回、約 30 秒後に結果（最後の値 832040）を受信、`SUCCEEDED` |
+| 実行中に 2 個目の Goal | 2 個目は `Goal was rejected.`、1 個目はマイコン側で完了 |
+| 繰り返し（`order: 2` を 100 回） | 100 回すべて `SUCCEEDED` |
+| Cancel（`cancel_goal` のサービス呼び出し、`order: 30`） | `return_code=0`、`goals_canceling` に実行中の Goal の ID が 1 件。途中までの結果（最後の値 89）と `CANCELED` |
+| Cancel の後の Goal（`order: 5`） | `SUCCEEDED` |
+| Cancel（`ros2 action send_goal` の実行中に Ctrl+C、`order: 30`） | マイコン側は `cancel accepted` → `goal canceled`。orin 側のコマンドは例外で終了した（下の注） |
+
+注: Ctrl+C の試験では、orin に `Canceling goal...` の後、zenoh の警告（`unknown Query`）と `Executor is already spinning` が出て、`Goal canceled.` は表示されなかった。`ros2action` の `send_goal.py` は、結果待ちの `spin_until_future_complete` の途中でシグナルハンドラからもう一度同じ関数を呼ぶため、これが原因と考えられる（公式の Action Server との比較はしていない）。
+
+Cancel の確認の手順:
+
+```bash
+# 端末 1
+ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 30}" --feedback
+# 端末 2（端末 1 の実行中に）
+ros2 service call /fibonacci/_action/cancel_goal action_msgs/srv/CancelGoal "{}"
+```
+
+合格の目安: 端末 2 は `return_code=0` と `goals_canceling` に 1 件、端末 1 は途中までの結果と `CANCELED`。
+
+- 未解決: 書き込み後の最初の `send_goal` で、受理の応答が返らないことが 1 回あった。原因は未特定（その時のマイコンのログはない）。その後の試験では再発していない
+
+## Action Client（#29）
+
+ROS 2 の Action Server を、マイコンから呼び出す（send_goal、feedback、get_result、cancel_goal）。書き方は ROS 2 チュートリアルの Action Client に合わせた。使い方は `include/rclcpp_action/client.hpp` と `workspace/action_client_fibonacci` を参照。
+
+**状態: 実機（Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）で確認済み（2026-12-08）。**
+
+- 1 つの Action Client は、Service Client を 3 つ、Subscription を 2 つ使う（`CONFIG_MROS_Z_MAX_CLIENTS` と `CONFIG_MROS_Z_MAX_SUBSCRIPTIONS` の既定は 4 なので、2 つ以上作るときは増やす）
+- 結果待ちの Goal は `CONFIG_MROS_Z_MAX_PENDING_CALLS`（既定 4）の枠を 1 つ使い続ける
+- `get_result` の時間切れは約 49 日（実質、無期限）。`send_goal` と `cancel_goal` は zenoh の既定の 10 秒
+- ROS 2 との違い: future は `std::future` ではない。`send_goal` と `cancel_goal` に返事がないときは `failed()` が true になり、コールバックは呼ばない
+
+### 実機での確認手順
+
+```bash
+# ビルドと書き込み（ビルド用 PC）
+west build -b nucleo_h743zi -p always mros-z/workspace/action_client_fibonacci -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/192.168.0.11:7447\"
+west flash -r openocd
+
+# ROS 2 側（rmw_zenohd を起動した状態で）
+sudo apt install ros-jazzy-examples-rclcpp-minimal-action-server
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 run examples_rclcpp_minimal_action_server action_server_member_functions
+```
+
+| 確認 | 期待する結果 |
+|---|---|
+| 最後まで実行（約 14 秒） | `result: code 4, 16 terms` |
+| 約 3 秒後に Cancel | `cancel accepted` の後に `result: code 5` |
+| 繰り返し | `failed 0` のまま `passed` が増える |
+| Server を止めて、起動し直す | 待ちに戻り、再開後に `passed` が増える（実行中に止めた回は `failed` になる） |
+
+### 動作確認の結果（2026-12-08）
+
+相手は公式の `action_server_member_functions`。
+
+| 確認 | 結果 |
+|---|---|
+| 最後まで実行（`order: 15`、約 14 秒） | OK。feedback 14 回の後、`code 4`、16 項 |
+| 約 3 秒後に Cancel | OK。`cancel accepted` の後、`code 5` |
+| 実行中に Server を停止（2 回） | 2 回とも `no response to get_result` が出て、その回は `failed`。Server の待ちに戻った |
+| Server の再起動 | OK。次の Goal から再開した |
+| 長時間の繰り返し | OK。334 回連続で `failed 0`、再起動なし |
+
+注: Server を Ctrl+C で止めると、orin 側に `std::runtime_error` が出た。公式サンプルが実行用のスレッドを残したまま終了するためと考えられる。
+
+未確認（#29 のコメントを参照）: 時間切れを既定の 10 秒のままにした場合の失敗、何分もかかる Goal。
+
+## 公式の Action Server を無修正でビルドする（#30）
+
+ROS 2 公式の `minimal_action_server`（ros2/examples の jazzy）を、ソースを変えずにビルドする。
+
+| サンプル | 公式のソース |
+|---|---|
+| `workspace/ros2_action_server` | `member_functions.cpp` |
+| `workspace/ros2_action_server_not_composable` | `not_composable.cpp` |
+
+**状態: 2つのサンプルとも、実機（NUCLEO-H743ZI2）で確認済み。**
+
+- Zephyr SDK のツールチェーンには `std::thread` がないので、固定のワーカースレッドで用意した（`CONFIG_MROS_Z_THREADS=y`。`CONFIG_TIMESLICING=n` が必要）
+- 同時に実行できる Goal は `CONFIG_MROS_Z_MAX_THREADS`（既定 2）個まで。超えた分は受理されるが、空くまで始まらない
+- このツールチェーンの `std::shared_ptr` は参照カウントがスレッド安全ではないため、スレッドは spin と同じ優先度で、時分割しない。`sleep` などで待たない処理をスレッドで行うと、spin が止まる
+- ノード名は `CONFIG_MROS_Z_NODE_NAME` に置き換わる（起動時に警告が出る）
+
+### 実機での確認手順
+
+```bash
+# 公式サンプルを取得する（取得済みなら不要。ビルド用 PC）
+git clone -b jazzy https://github.com/ros2/examples ~/ros2_examples
+
+west build -b nucleo_h743zi -p always mros-z/workspace/ros2_action_server -- \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -r openocd
+
+# ROS 2 側（rmw_zenohd を起動した状態で。公式の Action Server は止めておく）
+export RMW_IMPLEMENTATION=rmw_zenoh_cpp
+ros2 action send_goal /fibonacci example_interfaces/action/Fibonacci "{order: 10}" --feedback
+```
+
+| 確認 | 期待する結果 |
+|---|---|
+| Goal を送る | feedback が 1 秒ごとに出て、`SUCCEEDED` |
+| 実行中に別の端末から `ros2 service call /fibonacci/_action/cancel_goal action_msgs/srv/CancelGoal "{}"` | `CANCELED` |
+| 2 つの端末から同時に Goal を送る | 2 つとも feedback が出て、`SUCCEEDED` |
+| 続けて 10 回以上送る | 毎回 `SUCCEEDED`（スレッドが使い回される） |
+
+### 同時実行で見つかった publish の取りこぼし（#30）
+
+- 症状: 2つの Goal を同時に実行すると、マイコンに `[WARN] [mros_z]: action publish failed: -5` が出た
+- 原因: zenoh-pico の publish は、既定（`Z_CONGESTION_CONTROL_DROP`）では、別のスレッドが送信中だと待たずに捨てる
+- 対応: mros-z の publisher を `Z_CONGESTION_CONTROL_BLOCK` にして、送信を待つ。Action だけでなく、全ての publisher が対象
+- 注意: ネットワークが詰まると、`publish` は送信できるまで戻らない
+
+### 実機での確認結果（2026-12-08、`ros2_action_server`）
+
+| 確認 | 結果 |
+|---|---|
+| `order: 10` / `order: 20` | `SUCCEEDED` |
+| 実行中の Cancel | `return_code=0`、途中までの数列を返して `CANCELED` |
+| 2つの Goal の同時実行（`order: 20` と `15`）を5回 | 全て `SUCCEEDED`。Feedback は 19 件と 14 件で欠けなし（上記の修正後） |
+| `order: 5` を連続50回 | 全て `SUCCEEDED`、Feedback の欠けなし |
+| 既存の `action_fibonacci`（成功と Cancel） | 変わらず動作 |
+
+- 未解決: 最初の `send_goal` が `Goal accepted` にならず止まることが1回あった（再送で成功）。#17 の確認でも1回あった。書き込み直後に送る再現確認では起きず、原因は分かっていない
+
+### 実機での確認結果（2026-12-08、`ros2_action_server_not_composable`）
+
+| 確認 | 結果 |
+|---|---|
+| `order: 5` | `SUCCEEDED`、Feedback 4 件 |
+| 実行中の Cancel | `return_code=0` → `CANCELED` |
+| `order: 9001`（公式サンプルは 9000 超を拒否） | `Goal was rejected.` |
+| 2つの Goal の同時実行（`order: 20` と `15`） | 両方 `SUCCEEDED`。Feedback は 19 件と 14 件で欠けなし |
+| `order: 5` を連続50回 | 全て `SUCCEEDED`、Feedback の欠けなし |
+
+再テストとして、2つのサンプルの両方で、成功・Cancel・拒否・同時実行・連続50回をまとめて実行し、全て成功した（`WARN` なし。最初の `send_goal` が止まる現象も起きなかった）。

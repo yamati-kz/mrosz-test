@@ -1,6 +1,27 @@
 menuconfig MROS_Z
 	bool "mros-z (ROS 2 compatible lightweight runtime on zenoh-pico)"
 	depends on ZENOH_PICO
+	# platform/mros_z-platform.cpp のビルドに、C++ コンパイラが必要
+	select CPP
+	# zenoh-pico 1.9 以降は、機能を Kconfig で選ぶ（既定は無効）。
+	# 1.8.0 の include/zenoh-pico/config.h で有効だったもののうち、サンプルの prj.conf で
+	# 指定していないものを、ここで有効にする（rmw_zenoh との接続、再接続、分割送信など）
+	select ZENOH_PICO_AUTO_RECONNECT
+	select ZENOH_PICO_BATCHING
+	select ZENOH_PICO_ENCODING_VALUES
+	select ZENOH_PICO_FRAGMENTATION
+	select ZENOH_PICO_INTEREST
+	select ZENOH_PICO_LIVELINESS
+	select ZENOH_PICO_MATCHING
+	select ZENOH_PICO_MULTICAST_TRANSPORT
+	select ZENOH_PICO_SESSION_CHECK
+	select ZENOH_PICO_TCP_NODELAY
+	select ZENOH_PICO_UNICAST_PEER
+	select ZENOH_PICO_UNICAST_TRANSPORT
+	# zenoh-pico は TCP の受信に SO_RCVTIMEO（100 ms）を設定する。Zephyr ではこれが無いと
+	# setsockopt が失敗し（zenoh-pico は無視する）、受信がブロックしたままになる。
+	# 1.9 以降は受信・keepalive・lease が 1 つのスレッドで動くので、ルータが黙ると lease の判定が止まる（#42）
+	select NET_CONTEXT_RCVTIMEO
 	help
 	  Lightweight runtime that lets Zephyr applications talk to ROS 2
 	  (rmw_zenoh) nodes over Zenoh.
@@ -35,7 +56,30 @@ config MROS_Z_WAIT_NETWORK
 config MROS_Z_NETWORK_TIMEOUT_SEC
 	int "Timeout for the IPv4 address (seconds)"
 	default 60
-	depends on MROS_Z_WAIT_NETWORK
+
+config MROS_Z_ZENOH_LEASE_MS
+	int "zenoh-pico transport lease (milliseconds)"
+	default 60000
+	range 1000 3600000
+	help
+	  Lease that zenoh-pico announces to the router and uses to decide that
+	  the router is gone (Z_TRANSPORT_LEASE). zenoh-pico uses the smaller of
+	  this value and the router's lease, and closes the session when nothing
+	  is received from the router within it.
+
+	  The rmw_zenoh router (rmw_zenohd) uses lease 60000 ms and keep_alive 2
+	  by default, so it sends a keep-alive only every 30 s. With zenoh-pico's
+	  own default (10000 ms) the session expires and reconnects every
+	  20-30 s (Issue #42). The default here (60000) matches the router.
+
+	  A longer lease also delays the detection of a router that stops
+	  responding: zenoh-pico checks once per lease period whether anything
+	  was received since the previous check, so it takes between one and
+	  two lease periods (60-120 s with the default).
+
+	  mros-z passes it to zenoh-pico as the default of
+	  CONFIG_ZENOH_PICO_TRANSPORT_LEASE. Set only this option; the build
+	  stops if the two differ (see CMakeLists.txt).
 
 config MROS_Z_MAX_PUBLISHERS
 	int "Maximum number of publishers"
@@ -63,8 +107,42 @@ config MROS_Z_MAX_PENDING_REQUESTS
 	  A request is held from its arrival until the response is sent.
 	  When the limit is reached, further requests are dropped (the client times out).
 
+config MROS_Z_MAX_CLIENTS
+	int "Maximum number of service clients"
+	default 4
+	range 1 32
+
+config MROS_Z_MAX_PENDING_CALLS
+	int "Maximum number of service calls waiting for a response"
+	default 4
+	range 1 32
+
+config MROS_Z_THREADS
+	bool "std::thread for unmodified ROS 2 samples"
+	depends on CPP && !SMP
+	help
+	  The Zephyr SDK toolchain has no std::thread. This provides one that runs
+	  on a small fixed pool of threads. It requires CONFIG_TIMESLICING=n.
+
+if MROS_Z_THREADS
+
+config MROS_Z_MAX_THREADS
+	int "Number of threads for std::thread"
+	default 2
+	range 1 8
+
+config MROS_Z_THREAD_STACK_SIZE
+	int "Stack size of each std::thread"
+	default 8192
+
+endif # MROS_Z_THREADS
+
 module = MROS_Z
 module-str = mros-z
 source "subsys/logging/Kconfig.template.log_config"
 
 endif # MROS_Z
+
+# zenoh-pico の lease の既定を、mros-z の設定にする（上の MROS_Z_ZENOH_LEASE_MS を参照）
+config ZENOH_PICO_TRANSPORT_LEASE
+	default MROS_Z_ZENOH_LEASE_MS if MROS_Z

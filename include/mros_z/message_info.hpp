@@ -28,6 +28,14 @@ struct ServiceInfo {
 		      "（tools/mros_z_gen.py で .srv から生成してください）");
 };
 
+/* Action 版 (#17)。send_goal / get_result / feedback の型名と型ハッシュを持つ */
+template <typename ActionT>
+struct ActionInfo {
+	static_assert(always_false<ActionT>::value,
+		      "mros-z: このアクション型にはまだ対応していません"
+		      "（tools/mros_z_gen.py で .action から生成してください）");
+};
+
 } // namespace mros_z
 
 #endif /* MROS_Z_MESSAGE_INFO_HPP_ */

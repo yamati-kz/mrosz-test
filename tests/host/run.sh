@@ -25,6 +25,21 @@ g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
 /tmp/test_executor
 /tmp/test_service
 
+# 1d. Action Server（#17）: send_goal / get_result の保留 / feedback / status
+g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
+    -Itests/host/stub -Iinclude tests/host/test_action.cpp -o /tmp/test_action
+/tmp/test_action
+
+# 1e. Service Client: wait_for_service / 送信 / future / コールバック
+g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
+    -Itests/host/stub -Iinclude tests/host/test_client.cpp -o /tmp/test_client
+/tmp/test_client
+
+# 1f. Action Client（#29）: send_goal / feedback / get_result / cancel_goal
+g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
+    -Itests/host/stub -Iinclude tests/host/test_action_client.cpp -o /tmp/test_action_client
+/tmp/test_action_client
+
 # 2. 任意の .msg からの生成（#10）: テスト用の .msg（tests/host/msgs/）を別の場所へ生成して試す
 GEN=/tmp/mros_z_gen_test
 rm -rf "$GEN"

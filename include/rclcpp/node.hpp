@@ -15,6 +15,7 @@
 #include <zephyr/sys/printk.h>
 
 #include "rclcpp/detail/node_parameters.hpp"
+#include "rclcpp/client.hpp"
 #include "rclcpp/logging.hpp"
 #include "rclcpp/parameter.hpp"
 #include "rclcpp/publisher.hpp"
@@ -25,6 +26,9 @@
 
 namespace rclcpp {
 
+/* rclcpp::NodeOptions との互換のために置く（今は設定項目なし） */
+class NodeOptions {};
+
 class Node : public std::enable_shared_from_this<Node> {
 public:
 	using SharedPtr = std::shared_ptr<Node>;
@@ -33,8 +37,10 @@ public:
 	 * ノード名は今は CONFIG_MROS_Z_NODE_NAME で固定される。
 	 * 違う名前を渡したときは、その旨を警告する（名前の指定は別 Issue で対応）。
 	 */
-	explicit Node(const std::string &node_name) : name_(node_name)
+	explicit Node(const std::string &node_name, const NodeOptions &options = NodeOptions())
+		: name_(node_name)
 	{
+		(void)options;
 		if (name_ != CONFIG_MROS_Z_NODE_NAME) {
 			printk("[WARN] [mros_z]: node name '%s' is ignored; using '%s' "
 			       "(CONFIG_MROS_Z_NODE_NAME)\n",
@@ -50,6 +56,12 @@ public:
 	}
 
 	const char *get_name() const { return name_.c_str(); }
+
+	/* rclcpp では別々の interface を返す。mros-z では、どれもノード自身 */
+	Node *get_node_base_interface() { return this; }
+	Node *get_node_clock_interface() { return this; }
+	Node *get_node_logging_interface() { return this; }
+	Node *get_node_waitables_interface() { return this; }
 
 	Logger get_logger() const { return Logger(name_); }
 
@@ -104,6 +116,18 @@ public:
 			services_.push_back(svc);
 		}
 		return svc;
+	}
+
+	/* Service を呼び出す Client。使い方は rclcpp/client.hpp を参照 */
+	template <typename ServiceT>
+	typename Client<ServiceT>::SharedPtr create_client(const std::string &service_name)
+	{
+		auto client = Client<ServiceT>::create(service_name);
+
+		if (client) {
+			add_waitable(client);
+		}
+		return client;
 	}
 
 	/*
@@ -244,6 +268,12 @@ public:
 
 		timers_.push_back(timer);
 		return timer;
+	}
+
+	/* spin で execute_pending() を呼ぶ対象を足す（rclcpp_action の Server が使う、#17） */
+	void add_waitable(std::shared_ptr<ServiceBase> waitable)
+	{
+		services_.push_back(std::move(waitable));
 	}
 
 	/* 溜まっているメッセージと、期限の来たタイマのコールバックを呼ぶ（spin_some の本体） */
