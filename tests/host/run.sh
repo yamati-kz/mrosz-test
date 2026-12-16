@@ -24,6 +24,11 @@ g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' -DCONFIG_MROS_Z_THREADS=1 -
     tests/host/test_multi_threaded_executor.cpp -o /tmp/test_multi_threaded_executor
 /tmp/test_multi_threaded_executor
 
+# 1c''. QoS: 設定が C の API まで届くこと、受信キューの深さ
+g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
+    -Itests/host/stub -Iinclude tests/host/test_qos.cpp -o /tmp/test_qos
+/tmp/test_qos
+
 # 1d. パラメータ（#18）: API と、Parameter Services（ros2 param の相手）
 g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
     -Itests/host/stub -Iinclude tests/host/test_parameters.cpp -o /tmp/test_parameters

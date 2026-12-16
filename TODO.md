@@ -35,7 +35,8 @@ mros-z に残っている課題の一覧（2026-12-16 時点）。README、NOTES
 | Parameter | `allow_undeclared_parameters`、`use_sim_time` などの予約パラメータ、`/parameter_events` の購読 |
 | 実行 | `spin_all`。`MultiThreadedExecutor` の時分割（今は、コールバックが待つときだけ切り替わる） |
 | ノード | 1 つのファームで複数のノード名（今は `CONFIG_MROS_Z_NODE_NAME` の 1 つだけ） |
-| Service | QoS の指定、`rmw_request_id_t` 付きのコールバック、公式の `examples_rclcpp_minimal_client` の無修正ビルド |
+| QoS | Service と Action の QoS の指定（Action の `status` は、ROS 2 では `transient_local`）、`deadline` / `lifespan` / `liveliness` |
+| Service | `rmw_request_id_t` 付きのコールバック、公式の `examples_rclcpp_minimal_client` の無修正ビルド |
 | メッセージ型 | `wstring`、`wchar`（今は、生成時にエラーで止める） |
 
 ## 4. 移植と最適化
@@ -50,6 +51,7 @@ mros-z に残っている課題の一覧（2026-12-16 時点）。README、NOTES
 | zenoh-nostd への移行（[#19](https://github.com/yamati-kz/mrosz-test/issues/19)） | 移行するか、その方法 |
 | 公式リポジトリへの Zephyr ライブラリとしての登録（[#15](https://github.com/yamati-kz/mrosz-test/issues/15)） | 登録先、時期、必要な準備 |
 | `install-zephyr-ubuntu.sh`（[#1](https://github.com/yamati-kz/mrosz-test/issues/1)） | スクリプトが添付されているだけなので、リポジトリに入れるか、閉じるか |
+| zenoh-pico 1.10.2 の `ze_declare_advanced_subscriber` のデッドロック（README の「QoS の指定」） | 本家に報告するか。mros-z では `subscriber_detection` を使わずに避けている |
 | zenoh-pico 1.8.0 の fork への修正の提案 | 提案文と patch は `patches/zenoh-pico-1.8.0/` にある（未提出）。提出するか |
 
 ## 6. 直さずに、使い方で避けているもの

@@ -17,8 +17,9 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 
 | 区分 | 内容 |
 |---|---|
-| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 25 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
+| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 26 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
 | Topic | `String`、`Float32`、`UInt16`、`Twist`、`Pose`、`Image`、`Imu` など（`.msg` から生成） |
+| QoS | Topic の reliability、durability（`transient_local`）、depth |
 | Service / Action | Service（Server / Client）、Action（Server / Client）。公式サンプルを無修正でビルド（`ros2_talker`、`ros2_listener`、`ros2_action_server` ほか） |
 | Parameter | `declare_parameter` などの API と、`ros2 param` からの操作（既知の問題は [#26](https://github.com/yamati-kz/mrosz-test/issues/26)） |
 | 実行 | Timer、`SingleThreadedExecutor`、`MultiThreadedExecutor`（`CallbackGroup`）、`spin` |
@@ -40,7 +41,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 | `mturtle_teleop_joy` | - | 作業中（`feature/mturtle-teleop-joy`。main には未収録）。[TODO.md](TODO.md) を参照 |
 | `pub_camera_image` | - | 未対応。今後実機確認を行う |
 
-mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`multi_threaded_executor`、`cpp_check`、`ros2_*`。
+mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`multi_threaded_executor`、`qos`、`cpp_check`、`ros2_*`。
 
 ### 確認した環境
 
@@ -119,7 +120,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` の全サンプル 25 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` の全サンプル 26 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -344,7 +345,7 @@ west flash -r openocd
 制限（以降の Issue で対応）:
 
 - ノード名は `CONFIG_MROS_Z_NODE_NAME` で固定（`Node("xxx")` の名前は無視して警告）
-- QoS は無視（深さの指定は受け取るだけ。Publisher は RELIABLE / KEEP_LAST 7 の固定値）
+- QoS は「QoS の指定」の節を参照
 - メッセージ型は `std_msgs::msg::String` のみ
 - `rclcpp::init` の前に、IPv4 アドレスの取得を済ませておく（サンプルは `mros_z_platform_network_connect`）
 
@@ -652,7 +653,7 @@ rclcpp::spin(node);
 - 受信した Request は、返信するまで保持する。個数の上限は `CONFIG_MROS_Z_MAX_PENDING_REQUESTS`（既定 4）。超えたときは、古いものから返信せずに捨てる（クライアントはタイムアウトする）。Service の個数の上限は `CONFIG_MROS_Z_MAX_SERVICES`（既定 4）
 - `.srv` からの生成: `srvs/<パッケージ>/srv/<型名>.srv` を置いて `python3 tools/mros_z_gen.py` を実行すると、`include/<パッケージ>/srv/<snake_case>.hpp` ができる。`--only example_interfaces/srv/AddTwoInts --msgs-dir <DIR>` のように、`.msg` と同じ使い方で、任意の場所の `.srv` も生成できる
 - Service の型ハッシュは、Request / Response と、rosidl が足す Event の型記述から計算する。`example_interfaces/srv/AddTwoInts` は、rmw_zenoh のドキュメントにある値（`RIHS01_e118de6b...`）と一致する。ROS 2 が入った PC では、`--verify-ros /opt/ros/jazzy/share` で照合できる
-- 制限: QoS は rmw_zenoh の既定値で固定、`rmw_request_id_t` 付きのコールバックには未対応、Client（`create_client`）は「Service Client」の節を参照
+- 制限: Service の QoS は固定（reliable、volatile、depth 10）、`rmw_request_id_t` 付きのコールバックには未対応、Client（`create_client`）は「Service Client」の節を参照
 
 ```bash
 west build -b nucleo_h743zi mros-z/workspace/service_add_two_ints -p -- \
@@ -757,6 +758,44 @@ executor.spin();
 | Single | 15 | 3,063 ms | 1 | 最大 2.73 秒 | 0 |
 
 この変更のあと、既存のサンプル 23 本（`tools/hw_test.sh`、相手役は orin）と `parameter_cpp`（`ros2 param` の list / get / set / dump / describe）も、実機で合格した。
+
+## QoS の指定
+
+Topic の QoS を、ROS 2 と同じ書き方で指定できる。
+
+```cpp
+node->create_publisher<std_msgs::msg::String>("chatter", 10);                              // reliable、volatile、keep last 10
+node->create_publisher<std_msgs::msg::String>("sensor", rclcpp::SensorDataQoS());          // best_effort、keep last 5
+node->create_publisher<std_msgs::msg::String>("map", rclcpp::QoS(1).transient_local());    // 後から参加した相手にも、最後の 1 つを渡す
+node->create_subscription<std_msgs::msg::String>("config", rclcpp::QoS(1).transient_local(), callback);
+```
+
+| 設定 | 動作 |
+|---|---|
+| `reliable()`（既定） | 送信が混んでいるときは、`publish` が待つ |
+| `best_effort()` | 送信が混んでいるときは、待たずに捨てる |
+| `durability_volatile()`（既定） | 参加したあとのメッセージだけが届く |
+| `transient_local()` | Publisher は最後の depth 個を残し、後から参加した購読者に渡す。Subscription は、先に publish されていたものも受け取る |
+| `KeepLast(n)` / 数だけの指定 | 受信キューの深さ（超えたら古いものから捨てる）と、`transient_local` で残す数 |
+| `KeepAll()` | `CONFIG_MROS_Z_KEEP_ALL_DEPTH`（既定 64）までの `KeepLast` と同じ動作。上限は、ヒープを守るため |
+
+- `transient_local` を使うときは、`prj.conf` に `CONFIG_MROS_Z_TRANSIENT_LOCAL=y` を書く。なければ `create_publisher` / `create_subscription` がログを出して `nullptr` を返す
+- `deadline`、`lifespan`、`liveliness` の指定は用意していない（使うとコンパイルエラー）
+- 設定は ROS 2 のグラフに出る（`ros2 topic info -v`）。rmw_zenoh は、QoS の組み合わせが違っても接続を止めない
+- C の API では、`mros_z_create_publisher_qos` / `mros_z_create_subscription_qos` に `mros_z_qos_t` を渡す
+- Service と Action の QoS は固定のまま
+- サンプル: `workspace/qos`。orin 側の確認は `host/check_qos.py`（ボードに書き込む前に始める）
+
+実機での確認（2026-12-16、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）。`check_qos.py` を 3 周行い、3 周とも全部合格:
+
+| 項目 | 結果 |
+|---|---|
+| グラフ | `/latched`（reliable、transient_local、3）、`/sensor`（best_effort、volatile、5）、`/config`（reliable、transient_local、1）が、設定どおりに見えた |
+| 後から参加した購読者（ボードが 5 つ publish したあと） | `transient_local` の depth 3 で最後の 3 つ、depth 1 で最後の 1 つ。`volatile` では 0 |
+| ボードが後から参加 | 先に 2 つ publish された `/config` の、最後の 1 つだけを受信。あとから現れた Publisher のものも受信 |
+| `best_effort` の 100 ms 周期 | 10 秒で 101 通、欠落 0 |
+
+> **zenoh-pico 1.10.2 のデッドロックの回避:** `transient_local` の Subscription を作るときに、ボードが止まることがあった。`ze_declare_advanced_subscriber` の `subscriber_detection` と、受信スレッドの問い合わせの終了処理が、2 つの mutex を逆の順に取るため（バックトレースで確認）。mros-z では `subscriber_detection` を使わないことで避けている。相手のいない状態でのリセットのくり返しで、避ける前は 4 回の試験とも 2 回以内に止まり、避けたあとは 40 回とも止まらなかった。
 
 ## Parameter（#18）
 

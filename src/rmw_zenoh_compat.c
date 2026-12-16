@@ -46,6 +46,17 @@ static int build_liveliness_topic(char* buf, size_t buf_len,
   return 0;
 }
 
+/*
+ * rmw_zenoh の qos_to_keyexpr と同じ形: reliability:durability:history,depth:deadline:lifespan:liveliness
+ * rmw_zenoh の既定値（reliable、volatile、keep last）と同じ項目は、空にする。
+ */
+static void build_qos_key(char* buf, size_t buf_len, const mros_z_qos_t* qos) {
+  snprintk(buf, buf_len, "%s:%s:%s,%u:,:,:,,",
+           qos->reliability == MROS_Z_BEST_EFFORT ? "2" : "",
+           qos->durability == MROS_Z_TRANSIENT_LOCAL ? "1" : "",
+           qos->history == MROS_Z_KEEP_ALL ? "2" : "", (unsigned int)qos->depth);
+}
+
 int64_t rmw_zenoh_now_ns(void) { return (int64_t)k_uptime_get() * 1000000LL; }
 
 int rmw_zenoh_zid_to_str(const z_loaned_session_t* session, char* buf,
@@ -81,16 +92,19 @@ int rmw_zenoh_build_pub_liveliness(char* buf, size_t buf_len,
                                    const char* session_zid, int node_id,
                                    int pub_id, const char* node_name,
                                    const char* topic, const char* type_name,
-                                   const char* type_hash) {
+                                   const char* type_hash,
+                                   const mros_z_qos_t* qos) {
   char topic_key[128];
   if (build_liveliness_topic(topic_key, sizeof(topic_key), topic) < 0) {
     return -ENOMEM;
   }
+  char qos_key[32];
+  build_qos_key(qos_key, sizeof(qos_key), qos);
 
   int ret =
       snprintk(buf, buf_len, "@ros2_lv/%d/%s/%d/%d/MP/%%/%%/%s/%s/%s/%s/%s",
                RMW_ZENOH_DOMAIN_ID, session_zid, node_id, pub_id, node_name,
-               topic_key, type_name, type_hash, RMW_ZENOH_PUB_QOS_KEY);
+               topic_key, type_name, type_hash, qos_key);
   return (ret < 0 || (size_t)ret >= buf_len) ? -ENOMEM : 0;
 }
 
@@ -98,16 +112,19 @@ int rmw_zenoh_build_sub_liveliness(char* buf, size_t buf_len,
                                    const char* session_zid, int node_id,
                                    int sub_id, const char* node_name,
                                    const char* topic, const char* type_name,
-                                   const char* type_hash) {
+                                   const char* type_hash,
+                                   const mros_z_qos_t* qos) {
   char topic_key[128];
   if (build_liveliness_topic(topic_key, sizeof(topic_key), topic) < 0) {
     return -ENOMEM;
   }
+  char qos_key[32];
+  build_qos_key(qos_key, sizeof(qos_key), qos);
 
   int ret =
       snprintk(buf, buf_len, "@ros2_lv/%d/%s/%d/%d/MS/%%/%%/%s/%s/%s/%s/%s",
                RMW_ZENOH_DOMAIN_ID, session_zid, node_id, sub_id, node_name,
-               topic_key, type_name, type_hash, RMW_ZENOH_SUB_QOS_KEY);
+               topic_key, type_name, type_hash, qos_key);
   return (ret < 0 || (size_t)ret >= buf_len) ? -ENOMEM : 0;
 }
 
