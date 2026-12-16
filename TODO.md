@@ -1,0 +1,62 @@
+# 今後の課題
+
+mros-z に残っている課題の一覧（2026-12-16 時点）。README、NOTES.md、Issue に分かれていたものを、ここに集めた。
+
+- 詳しい内容は、リンク先（Issue、README、NOTES.md）を正とする。ここには要点と、終わったと言える条件だけを書く
+- 終わった課題は、結果を README か NOTES.md に書いてから、この一覧から消す
+- 「優先」は、すぐ進められるか、ほかに影響するかで付けた目安
+
+## 1. 優先して進めるもの
+
+| 課題 | 今の状態 | 終わったと言える条件 |
+|---|---|---|
+| `mturtle_teleop_joy` の追加 | `feature/mturtle-teleop-joy` に作りかけがある。止めた理由の `abort()`（#42）は、zenoh-pico 1.10.2 への移行後は起きていない（10 Hz の publish を 2 時間、NOTES.md） | 今の main に合わせて PR にする。ジョイスティックの実際の操作（アナログ入力の変化）を実機で確認する |
+| タイマの周期が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | 500 ms の周期が、実時間で約 495 ms。クロック設定が原因とみられる（未確認） | 原因が分かり、500 ms 周期で `ros2 topic hz` が 2.000 Hz（±0.1% 程度）になる |
+| Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | 1.10.2 では、16 周、`set` 160 回で再現しない。原因は未特定 | 原因が分かる。または、下の「2. 実機での確認」の Parameter の条件でも再現しないことを確かめて、扱いを決める |
+
+#26 がまた起きたら、ボードをリセットせずに、README の「落ちた状態を、リセットせずにデバッガから読む」の手順でスタックを読む。
+
+## 2. 実機での確認が残っているもの
+
+| 対象 | まだ確認していないこと |
+|---|---|
+| Parameter（#26） | `set` の長時間のくり返し。数回 `set` したあと、時間をおいてからの `set`。`my_parameter` 以外の `set` と `ros2 param dump` のくり返し。範囲外の `set`（どれも 1.10.2 で） |
+| 長時間の動作 | メモリ（ヒープ、スタック）の使用量の推移。ルータの再起動をはさむ長時間の動作（1.10.2 では、購読 2 時間とサービス 1 時間まで確認済み） |
+| Action Client | 何分もかかる Goal（確認は約 14 秒まで）。結果待ちの時間切れを既定の 10 秒にした場合の失敗（#29） |
+| 大きなメッセージ | 大きい画像（`Image` の確認は 768 バイトまで。`String` は 4343 バイトまで） |
+| メッセージ生成 | 上限つきの `string<=N`、`T[<=N]` を含む型の型ハッシュ（`--verify-ros` で確かめる） |
+| ルータの構成 | `rmw_zenohd` の設定を変えた場合の動作 |
+
+## 3. まだ対応していない機能
+
+| 分野 | 内容 |
+|---|---|
+| サンプル | `pub_camera_image`（mros2-mbed にある） |
+| Parameter | `allow_undeclared_parameters`、`use_sim_time` などの予約パラメータ、`/parameter_events` の購読 |
+| 実行 | `MultiThreadedExecutor`、`spin_all`、`CallbackGroup` |
+| ノード | 1 つのファームで複数のノード名（今は `CONFIG_MROS_Z_NODE_NAME` の 1 つだけ） |
+| Service | QoS の指定、`rmw_request_id_t` 付きのコールバック、公式の `examples_rclcpp_minimal_client` の無修正ビルド |
+| メッセージ型 | `wstring`、`wchar`（今は、生成時にエラーで止める） |
+
+## 4. 移植と最適化
+
+- ESP32、Raspberry Pi Pico などの他のボードへの対応（確認済みは NUCLEO-H743ZI2 だけ）。mros2-esp32 の `m5stack_sample` も、このときに扱う
+- ROM / RAM の使用量の削減（libc のヒープ 64 KB の調整を含む）
+
+## 5. 方針を決める必要があるもの
+
+| 課題 | 決めること |
+|---|---|
+| zenoh-nostd への移行（[#19](https://github.com/yamati-kz/mrosz-test/issues/19)） | 移行するか、その方法 |
+| 公式リポジトリへの Zephyr ライブラリとしての登録（[#15](https://github.com/yamati-kz/mrosz-test/issues/15)） | 登録先、時期、必要な準備 |
+| `install-zephyr-ubuntu.sh`（[#1](https://github.com/yamati-kz/mrosz-test/issues/1)） | スクリプトが添付されているだけなので、リポジトリに入れるか、閉じるか |
+| zenoh-pico 1.8.0 の fork への修正の提案 | 提案文と patch は `patches/zenoh-pico-1.8.0/` にある（未提出）。提出するか |
+
+## 6. 直さずに、使い方で避けているもの
+
+課題として作業する予定はないが、知らないと困るもの。
+
+| 現象 | 避け方 |
+|---|---|
+| 書き込み・リセットの直後に送った `ros2 param set` に返事がない（[#49](https://github.com/yamati-kz/mrosz-test/issues/49)）。Client の最初の呼び出しも、同じ名前の古い Server に送られることがある | ルータに残った古い Server が原因で、ボードの起動時の処理では防げない。ボードのログで Server の登録を確かめてから送る。詳細は README の「トラブル対処」 |
+| 応答しないルータの検知に、最大で lease の 2 倍（既定の 60 秒なら 120 秒）かかる（#42） | 短くしたいときは `CONFIG_MROS_Z_ZENOH_LEASE_MS` を変える。ただし、短くしすぎると接続が切れる。README の「ルータとの接続の維持（lease、#42）」を参照 |
