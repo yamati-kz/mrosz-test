@@ -17,11 +17,11 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 
 | 区分 | 内容 |
 |---|---|
-| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 24 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
+| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 25 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
 | Topic | `String`、`Float32`、`UInt16`、`Twist`、`Pose`、`Image`、`Imu` など（`.msg` から生成） |
 | Service / Action | Service（Server / Client）、Action（Server / Client）。公式サンプルを無修正でビルド（`ros2_talker`、`ros2_listener`、`ros2_action_server` ほか） |
 | Parameter | `declare_parameter` などの API と、`ros2 param` からの操作（既知の問題は [#26](https://github.com/yamati-kz/mrosz-test/issues/26)） |
-| 実行 | Timer、`SingleThreadedExecutor`、`spin` |
+| 実行 | Timer、`SingleThreadedExecutor`、`MultiThreadedExecutor`（`CallbackGroup`）、`spin` |
 | CI | ホストテストと、全サンプルの `nucleo_h743zi` 向けビルド |
 
 ### mros2-mbed のサンプルとの対応
@@ -40,7 +40,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 | `mturtle_teleop_joy` | - | 作業中（`feature/mturtle-teleop-joy`。main には未収録）。[TODO.md](TODO.md) を参照 |
 | `pub_camera_image` | - | 未対応。今後実機確認を行う |
 
-mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`cpp_check`、`ros2_*`。
+mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`multi_threaded_executor`、`cpp_check`、`ros2_*`。
 
 ### 確認した環境
 
@@ -119,7 +119,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` の全サンプル 24 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` の全サンプル 25 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -696,7 +696,8 @@ executor.spin();
 
 - コールバックはすべて、`spin` を呼んだ 1 つのスレッドで、順に実行する。コールバックの中で時間のかかる処理をすると、ほかのコールバックが待たされる
 - 従来の `rclcpp::spin(node)` / `rclcpp::spin_some(node)` は、そのまま使える（`spin(node)` は、`SingleThreadedExecutor` と同じ動作）
-- 未対応: `MultiThreadedExecutor`、`spin_all`、`CallbackGroup`（`spin_until_future_complete` は「Service Client」の節を参照）。ノード名は `CONFIG_MROS_Z_NODE_NAME` で 1 つに固定のため、複数ノードを使っても、ROS 2 のグラフには 1 つのノードとして見える
+- 複数のスレッドで動かす方法は、次の「MultiThreadedExecutor と CallbackGroup」を参照
+- 未対応: `spin_all`（`spin_until_future_complete` は「Service Client」の節を参照）。ノード名は `CONFIG_MROS_Z_NODE_NAME` で 1 つに固定のため、複数ノードを使っても、ROS 2 のグラフには 1 つのノードとして見える
 - サンプル: `workspace/executor`（タイマで `/chatter` に publish し、`/reply` を受信する）
 
 ```bash
@@ -717,6 +718,45 @@ ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソ�
 | タイマ + publish | orin の `ros2 topic echo /chatter` で、`Hello from executor: 0` から 15 以降まで、欠落なく順に受信 |
 | Subscription | orin の `ros2 topic pub -r 1 /reply ...` を、マイコンが `I heard: 'hello'` として受信 |
 | 同時動作 | タイマの `Publishing: ...` と `I heard: ...` が、1 つの `spin` の中で交互に実行された |
+
+### MultiThreadedExecutor と CallbackGroup
+
+待ち時間のあるコールバックの間も、ほかのコールバックを動かせる。書き方は ROS 2 と同じ。
+
+```cpp
+auto group = node->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+auto timer = node->create_wall_timer(2s, slow_callback, group);
+
+rclcpp::SubscriptionOptions options;
+options.callback_group = node->create_callback_group(rclcpp::CallbackGroupType::Reentrant);
+auto sub = node->create_subscription<std_msgs::msg::String>("work", 10, on_work, options);
+
+rclcpp::executors::MultiThreadedExecutor executor;   // 2 番目の引数でスレッドの数を指定できる
+executor.add_node(node);
+executor.spin();
+```
+
+| 項目 | 内容 |
+|---|---|
+| 設定 | `prj.conf` に `CONFIG_MROS_Z_THREADS=y`。なければコンパイルエラーになる |
+| スレッドの数 | `spin` を呼んだスレッド + 最大 `CONFIG_MROS_Z_MAX_THREADS` 本（1〜7）。省略（0）なら、その最大の数 |
+| `MutuallyExclusive` | 同じグループのコールバックは、同時に 1 つだけ実行する。グループを指定しないものは、ノードの既定のグループ（これ）に入る |
+| `Reentrant` | 同じグループの中でも、同時に実行する |
+| グループを指定できるもの | `create_subscription`（`SubscriptionOptions`）、`create_wall_timer`、`create_service`、`create_client` |
+
+- **スレッドは時分割しない。** 切り替わるのは、コールバックが `sleep_for`、`future` の待ち、センサの応答待ちなどで待つときだけ。待たずに計算し続けるコールバックの間は、ほかのコールバックは進まない（ツールチェーンの libstdc++ がスレッドに対応しておらず、`shared_ptr` の参照カウントを守れないため、`CONFIG_TIMESLICING=n` で同じ優先度にしている）
+- 違うグループのコールバックが同じ変数を使うときに、途中で待つ処理をはさむなら、`k_mutex` などで守る
+- `publish` は、複数のスレッドから呼べる。`create_*` は、`spin` を始める前に、1 つのスレッドから呼ぶ
+- サンプル: `workspace/multi_threaded_executor`（`-DSINGLE_THREADED=ON` で、同じ処理を `SingleThreadedExecutor` で動かして比べられる）。orin 側の確認は `host/check_executor.py`
+
+実機での確認（2026-12-16、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）。100 ms ごとに `/chatter` へ publish しながら、1 秒待つコールバック（2 秒ごとのタイマと、`/work` の受信）を動かした:
+
+| Executor | `/chatter` の受信（10 秒あたり） | 受信間隔の最大 | 同時に動いた `/work` の処理 | `/work` から `/done` まで | 欠落 |
+|---|---|---|---|---|---|
+| Multi（4 スレッド、約 110 秒） | 100〜101 | 100 ms | 2 | 最大 1.00 秒 | 0 |
+| Single | 15 | 3,063 ms | 1 | 最大 2.73 秒 | 0 |
+
+この変更のあと、既存のサンプル 23 本（`tools/hw_test.sh`、相手役は orin）と `parameter_cpp`（`ros2 param` の list / get / set / dump / describe）も、実機で合格した。
 
 ## Parameter（#18）
 
