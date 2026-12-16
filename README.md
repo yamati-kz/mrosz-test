@@ -716,6 +716,74 @@ ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソ�
 | Subscription | orin の `ros2 topic pub -r 1 /reply ...` を、マイコンが `I heard: 'hello'` として受信 |
 | 同時動作 | タイマの `Publishing: ...` と `I heard: ...` が、1 つの `spin` の中で交互に実行された |
 
+## Parameter（#18）
+
+> **注意（#26）:** パラメータの `set` のあとに、まれにボードが `abort()` で落ちることがある（原因は調査中）。`ros2 param set` を使う用途では、この点に注意すること。詳細は下の「既知の問題（#26）」を参照。
+
+`rclcpp::Node` のパラメータ API と、`ros2 param` から操作できる Parameter Services を実装した。
+最初にパラメータ API を使った時点で、`<node>/get_parameters` など 6 つの Service と `/parameter_events` の Publisher を作る（使わなければ、何も作らない）。
+
+```cpp
+node->declare_parameter<std::string>("my_parameter", "world");
+auto handle = node->add_on_set_parameters_callback(
+    [](const std::vector<rclcpp::Parameter> &params) {
+        rcl_interfaces::msg::SetParametersResult r;
+        r.successful = true;   // false を返すと、変更を拒否できる
+        return r;
+    });
+std::string v = node->get_parameter("my_parameter").as_string();
+```
+
+- 型: bool / int / double / string と、それぞれの配列、byte 配列
+- 範囲（integer_range / floating_point_range）と read_only の検査、`set_parameters_atomically`
+- `rcl_interfaces` の msg / srv は `msgs/`、`srvs/` に同梱し、`tools/mros_z_gen.py` で生成
+- Kconfig の既定値を、`MROS_Z_MAX_SERVICES` 10、`MROS_Z_MAX_PUBLISHERS` 6 に引き上げた（Parameter が Service 6 つと Publisher 1 つを使う）
+- 未対応: 動的型付け（`allow_undeclared_parameters`）、`use_sim_time` などの予約パラメータ、`/parameter_events` の購読
+
+サンプル `workspace/parameter_cpp` の確認（orin 側）:
+
+```sh
+ros2 param list /mros_z_node
+ros2 param get /mros_z_node my_parameter
+ros2 param set /mros_z_node my_parameter ROS
+ros2 param describe /mros_z_node count
+ros2 topic echo /parameter_events
+```
+
+#### 動作確認の結果（Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）
+
+| 確認 | 結果 |
+|---|---|
+| `ros2 param list /mros_z_node` | `count`、`enabled`、`gain`、`my_parameter` が出る |
+| `ros2 param get /mros_z_node my_parameter` | `String value is: world` |
+| `ros2 param set /mros_z_node my_parameter ROS` | `Set parameter successful`。ボードの表示が `Hello ROS!` に変わる |
+| `ros2 param set /mros_z_node count 50` | 成功。表示が `count=50` に変わる |
+| `ros2 param set /mros_z_node count 200`（範囲 0〜100） | 失敗: `Parameter count doesn't comply with integer range.` |
+| `ros2 param set /mros_z_node count hello`（型違い） | 失敗: `Wrong parameter type, parameter {count} is of type {integer}, setting it to type {string} is not allowed.` |
+| `ros2 param describe /mros_z_node count` | 型、説明（`0 to 100`）、範囲（最小 0、最大 100、ステップ 1）が出る |
+| `set` を繰り返す（30 回、300 回） | 成功する `set` は、すべて反映された（ハンドラ入りのビルド） |
+| 範囲外の `set` を 22 回連続 | すべて拒否された。ボードは動き続けた |
+
+未確認: `ros2 param dump`、`ros2 param set` の `enabled`（bool）と `gain`（double）、`/parameter_events` に `/mros_z_node` からの通知が出ること（`ros2 topic echo` には、orin 側のノードの通知だけが見えた）。
+
+#### 既知の問題（#26）
+
+パラメータの `set` のあとに、**まれにボードが `abort()` で落ちる**ことがある。原因は調査中。
+
+- `set` のコールバック（`[INFO] [rclcpp]: set ...`）の直後に `abort()` が出る。落ちるのは main スレッド。
+- 実機で約 6 回確認した。いずれも、致命的エラーのハンドラ（`k_sys_fatal_error_handler`）を入れていないビルドで、起動後の最初の数回の `set` で落ちた。
+- ハンドラ入りのビルドでは、成功する `set` を約 400 回繰り返しても落ちなかった。ただし、ハンドラが落ちる原因を防ぐ理由は分かっていない（タイミング依存の可能性もある）。
+- 別の回に、`abort()` なしで出力が止まった。`picocom` を開くとボードがリセットされるので、再起動しただけの可能性もある。
+- スタック不足ではない（main スレッドで約 12.8 KB / 16 KB が余っている）。ホストテストの AddressSanitizer / UBSan / valgrind でも問題は出ない。
+
+調べるための道具として、`workspace/parameter_cpp` に次を入れてある。
+
+- 致命的エラー時に、スタック上のコードのアドレスを表示する（`arm-zephyr-eabi-addr2line -e build/zephyr/zephyr.elf -f -C <アドレス>` で関数名になる）。
+- 10 秒ごとに、全スレッドのスタックの余りを `[stack] ...` として表示する（`CONFIG_THREAD_STACK_INFO`、`CONFIG_INIT_STACKS`）。
+- `-DABORT_TRACE=ON` でビルドすると、同様のハンドラを別ファイル（`src/abort_trace.c`）から入れる。
+
+落ちた状態を、リセットせずにデバッガから読む手順は、#26 に書いてある。
+
 ## Service Client
 
 **状態: Nucleo-H743ZI2 の実機で確認済み（2026-12-08）。**

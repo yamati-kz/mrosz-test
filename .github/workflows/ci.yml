@@ -50,6 +50,7 @@ jobs:
           - action_fibonacci
           - action_client_fibonacci
           - executor
+          - parameter_cpp
           - ros2_talker
           - ros2_listener
           - ros2_action_server
