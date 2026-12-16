@@ -5,6 +5,7 @@
  * そのあとに本体。アラインメントは、ヘッダの直後を 0 として数える。
  *   - プリミティブ: 自分のサイズに揃える（1/2/4/8）
  *   - 文字列: uint32 の長さ（終端の NUL を含む）+ 本体 + NUL
+ *   - wstring: uint32 の長さ（UTF-16 の単位の数。NUL は含まない）+ 1 単位ごとに uint32
  *   - シーケンス: uint32 の要素数 + 要素
  *
  * 生成されたメッセージ型（tools/mros_z_gen.py）は、Codec<T> を特殊化して使う。
@@ -165,6 +166,41 @@ struct Codec<std::string, void> {
 		char nul = 0;
 
 		return r.read_bytes(&nul, 1);
+	}
+};
+
+/*
+ * wstring。C++ の型は ROS 2 と同じ std::u16string（UTF-16）。
+ * rmw_zenoh（rosidl_typesupport_fastrtps）は、UTF-16 の 1 単位を 4 バイトで送る。
+ */
+template <>
+struct Codec<std::u16string, void> {
+	static void write(Writer &w, const std::u16string &s)
+	{
+		w.write_scalar(static_cast<uint32_t>(s.size()));
+		for (char16_t c : s) {
+			w.write_scalar(static_cast<uint32_t>(c));
+		}
+	}
+
+	static bool read(Reader &r, std::u16string &s)
+	{
+		uint32_t n = 0;
+
+		if (!r.read_scalar(n) || n > r.remaining() / sizeof(uint32_t)) {
+			r.fail();
+			return false;
+		}
+		s.resize(n);
+		for (auto &c : s) {
+			uint32_t v = 0;
+
+			if (!r.read_scalar(v)) {
+				return false;
+			}
+			c = static_cast<char16_t>(v);
+		}
+		return true;
 	}
 };
 

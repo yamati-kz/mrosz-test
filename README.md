@@ -17,7 +17,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 
 | 区分 | 内容 |
 |---|---|
-| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 26 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
+| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 27 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
 | Topic | `String`、`Float32`、`UInt16`、`Twist`、`Pose`、`Image`、`Imu` など（`.msg` から生成） |
 | QoS | Topic の reliability、durability（`transient_local`）、depth |
 | Service / Action | Service（Server / Client）、Action（Server / Client）。公式サンプルを無修正でビルド（`ros2_talker`、`ros2_listener`、`ros2_action_server` ほか） |
@@ -41,7 +41,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 | `mturtle_teleop_joy` | - | 作業中（`feature/mturtle-teleop-joy`。main には未収録）。[TODO.md](TODO.md) を参照 |
 | `pub_camera_image` | - | 未対応。今後実機確認を行う |
 
-mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`multi_threaded_executor`、`qos`、`cpp_check`、`ros2_*`。
+mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`multi_threaded_executor`、`qos`、`echoreply_wstring`、`cpp_check`、`ros2_*`。
 
 ### 確認した環境
 
@@ -120,7 +120,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` の全サンプル 26 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` の全サンプル 27 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -556,7 +556,8 @@ tests/host/run.sh                                            # PC 上のテス�
 | 入れ子の型（`pkg/Name`、同じパッケージの `Name`、`Header`） | 対応 |
 | 定数（`uint8 FOO=1`、`string BAR="x"`） | `static constexpr` のメンバとして生成する。型ハッシュには含めない（ROS 2 と同じ） |
 | プリミティブの既定値（`float64 x 1.5`） | 対応。`string` と配列の既定値は無視する |
-| `wstring`、`wchar` | **未対応**。生成時にエラーで止まる（黙って通さない） |
+| `wstring`、`wstring<=N` | 対応。C++ の型は、ROS 2 と同じ `std::u16string`（UTF-16）。既定値は無視する |
+| `wchar` | **未対応**。生成時にエラーで止まる（黙って通さない） |
 
 `/opt/ros/jazzy/share` などの ROS 2 の `.msg`、または自作の `.msg` から、使う型だけを生成できる。
 
@@ -592,6 +593,19 @@ python3 tools/mros_z_gen.py --msgs-dir /opt/ros/jazzy/share --only sensor_msgs/m
 未確認:
 
 - `string<=N`、`T[<=N]`（上限つき配列）を含む型の**型ハッシュ**。これらを使う ROS 2 の型で、`--verify-ros` を実行して確認する。PC 上のテストでは、CDR のバイト列は手計算の期待値と一致している
+
+### wstring
+
+```cpp
+example_interfaces::msg::WString msg;
+msg.data = u"こんにちは";      // std::u16string
+publisher->publish(msg);
+```
+
+- rmw_zenoh は、UTF-16 の 1 単位を 4 バイトで送る。英数字は `string` の約 4 倍の大きさになり、日本語でも `string`（UTF-8、かなと漢字はおもに 1 文字 3 バイト）より大きい。特に理由がなければ `string` を使う
+- サンプル: `workspace/echoreply_wstring`（`/to_stm` を受信して、末尾に文字を足して `/to_linux` に返す）。orin 側の確認は `host/check_wstring.py`（ボードが起動してから始める）
+
+実機での確認（2026-12-17、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）: 空文字、`a`、`hello`、`こんにちは`、漢字と英字の混在、絵文字（サロゲートペア）、200 文字の 7 種類を往復させて、3 周とも全部一致。`example_interfaces/msg/WString` の型ハッシュも、ROS 2 の値と一致（`--verify-ros`）。
 
 ### 動作確認の結果（Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）
 
