@@ -17,6 +17,12 @@ private:
 	std::size_t depth_;
 };
 
+/* create_service / create_client の QoS の既定値 */
+class ServicesQoS : public QoS {
+public:
+	ServicesQoS() : QoS(10) {}
+};
+
 } // namespace rclcpp
 
 #endif /* RCLCPP_QOS_HPP_ */

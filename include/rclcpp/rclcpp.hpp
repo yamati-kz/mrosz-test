@@ -11,6 +11,7 @@
 
 #include <mros_z/mros_z.h>
 
+#include "rclcpp/callback_group.hpp"
 #include "rclcpp/client.hpp"
 #include "rclcpp/detail/context.hpp"
 #include "rclcpp/executors.hpp"

@@ -20,10 +20,16 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
+#include "rclcpp/callback_group.hpp"
 #include "rclcpp/detail/message_traits.hpp"
 #include "rclcpp/detail/wake.hpp"
 
 namespace rclcpp {
+
+/* create_subscription の 4 つ目の引数。今は callback_group だけ */
+struct SubscriptionOptions {
+	CallbackGroup::SharedPtr callback_group;
+};
 
 class SubscriptionBase {
 public:

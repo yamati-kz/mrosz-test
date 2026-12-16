@@ -2,7 +2,8 @@
  * rclcpp 互換: Executor (#16)
  *
  * ノードを登録して、受信（Subscription）、Service の Request、タイマのコールバックを
- * spin を呼んだスレッドで実行する。ROS 2 の SingleThreadedExecutor と同じ使い方。
+ * 実行する。ROS 2 の Executor と同じ使い方（MultiThreadedExecutor は
+ * rclcpp/executors/multi_threaded_executor.hpp を参照）。
  *
  *   rclcpp::executors::SingleThreadedExecutor executor;
  *   executor.add_node(node);
@@ -50,11 +51,11 @@ public:
 	}
 
 	/* rclcpp::shutdown() か cancel() が呼ばれるまで、コールバックを実行し続ける */
-	void spin()
+	virtual void spin()
 	{
-		cancelled_ = false;
+		begin_spin();
 		while (detail::ok_flag() && !cancelled_) {
-			wait_and_execute(kSliceMs);
+			wait_and_execute(kSliceMs, true);
 		}
 	}
 
@@ -78,7 +79,7 @@ public:
 		while (detail::ok_flag() && !cancelled_) {
 			const int64_t slice = infinite ? kSliceMs : std::min(remaining, kSliceMs);
 
-			if (wait_and_execute(slice)) {
+			if (wait_and_execute(slice, true)) {
 				return;
 			}
 			if (!infinite) {
@@ -100,6 +101,16 @@ public:
 protected:
 	explicit Executor(const ExecutorOptions &options = ExecutorOptions()) { (void)options; }
 
+	void begin_spin() { cancelled_ = false; }
+
+	/* MultiThreadedExecutor の各スレッドの本体。begin_spin() のあとに呼ぶ */
+	void spin_loop()
+	{
+		while (detail::ok_flag() && !cancelled_) {
+			wait_and_execute(kSliceMs, false);
+		}
+	}
+
 private:
 	/* spin が cancel / shutdown を確認する間隔 */
 	static constexpr int64_t kSliceMs = 100;
@@ -119,18 +130,23 @@ private:
 	/*
 	 * 最長 max_ms まで、受信かタイマの期限を待って、溜まっている仕事を 1 回実行する。
 	 * 仕事の知らせ（受信、またはタイマの期限）で起きたなら true、時間切れなら false。
+	 * alone は、このスレッドだけで回しているとき true（溜まった知らせを、1 回にまとめる）。
 	 */
-	bool wait_and_execute(int64_t max_ms)
+	bool wait_and_execute(int64_t max_ms, bool alone)
 	{
 		int64_t next_timer = kNoTimer;
 
-		for (const auto &node : nodes_) {
+		for (std::size_t i = 0; i < nodes_.size(); i++) {
+			auto node = nodes_[i];
+
 			next_timer = std::min(next_timer, node->wait_time_ms(kNoTimer));
 		}
 
 		const int64_t wait = std::min(max_ms, next_timer);
 		const bool woke = k_sem_take(&detail::wake_sem(), K_MSEC(wait)) == 0;
 
+		while (alone && k_sem_take(&detail::wake_sem(), K_MSEC(0)) == 0) {
+		}
 		execute_pending();
 		return woke || next_timer <= max_ms;
 	}

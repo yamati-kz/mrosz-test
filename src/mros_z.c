@@ -42,6 +42,7 @@ struct mros_z_publisher {
 	z_owned_publisher_t pub;
 	uint8_t gid[16];
 	int64_t seq;
+	struct k_mutex lock; /* 複数のスレッドから publish しても、seq の順に送る */
 };
 
 struct mros_z_subscription {
@@ -284,6 +285,7 @@ static mros_z_publisher_t *create_publisher(const char *topic, const char *type_
 
 	rmw_zenoh_fill_gid(p->gid, z_loan(g.session), (uint32_t)id);
 	p->seq = 0;
+	k_mutex_init(&p->lock);
 	p->used = true;
 	g.next_entity_id++;
 
@@ -291,7 +293,7 @@ static mros_z_publisher_t *create_publisher(const char *topic, const char *type_
 	return p;
 }
 
-static int publish_payload(mros_z_publisher_t *pub, z_owned_bytes_t *payload)
+static int publish_payload_locked(mros_z_publisher_t *pub, z_owned_bytes_t *payload)
 {
 	z_owned_bytes_t attachment;
 	z_owned_encoding_t encoding;
@@ -323,6 +325,15 @@ static int publish_payload(mros_z_publisher_t *pub, z_owned_bytes_t *payload)
 	}
 	pub->seq++;
 	return 0;
+}
+
+static int publish_payload(mros_z_publisher_t *pub, z_owned_bytes_t *payload)
+{
+	k_mutex_lock(&pub->lock, K_FOREVER);
+	int ret = publish_payload_locked(pub, payload);
+
+	k_mutex_unlock(&pub->lock);
+	return ret;
 }
 
 int mros_z_publish_string(mros_z_publisher_t *pub, const char *data)
