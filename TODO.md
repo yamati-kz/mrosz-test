@@ -33,7 +33,7 @@ mros-z に残っている課題の一覧（2026-12-16 時点）。README、NOTES
 |---|---|
 | サンプル | `pub_camera_image`（mros2-mbed にある） |
 | Parameter | `allow_undeclared_parameters`、`use_sim_time` などの予約パラメータ、`/parameter_events` の購読 |
-| 実行 | `MultiThreadedExecutor`、`spin_all`、`CallbackGroup` |
+| 実行 | `spin_all`。`MultiThreadedExecutor` の時分割（今は、コールバックが待つときだけ切り替わる） |
 | ノード | 1 つのファームで複数のノード名（今は `CONFIG_MROS_Z_NODE_NAME` の 1 つだけ） |
 | Service | QoS の指定、`rmw_request_id_t` 付きのコールバック、公式の `examples_rclcpp_minimal_client` の無修正ビルド |
 | メッセージ型 | `wstring`、`wchar`（今は、生成時にエラーで止める） |
