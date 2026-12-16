@@ -40,8 +40,13 @@ struct mros_z_publisher {
 	char keyexpr[KEYEXPR_LEN];
 	z_owned_liveliness_token_t token;
 	z_owned_publisher_t pub;
+#if defined(CONFIG_MROS_Z_TRANSIENT_LOCAL)
+	bool advanced; /* true なら adv_pub を使う（transient_local） */
+	ze_owned_advanced_publisher_t adv_pub;
+#endif
 	uint8_t gid[16];
 	int64_t seq;
+	struct k_mutex lock; /* 複数のスレッドから publish しても、seq の順に送る */
 };
 
 struct mros_z_subscription {
@@ -49,6 +54,10 @@ struct mros_z_subscription {
 	char keyexpr[KEYEXPR_LEN];
 	z_owned_liveliness_token_t token;
 	z_owned_subscriber_t sub;
+#if defined(CONFIG_MROS_Z_TRANSIENT_LOCAL)
+	bool advanced; /* true なら adv_sub を使う（transient_local） */
+	ze_owned_advanced_subscriber_t adv_sub;
+#endif
 	mros_z_string_cb_t cb;
 	mros_z_raw_cb_t raw_cb;
 	void *user_data;
@@ -187,6 +196,28 @@ fail:
 	return ret;
 }
 
+static void undeclare_publisher(struct mros_z_publisher *p)
+{
+#if defined(CONFIG_MROS_Z_TRANSIENT_LOCAL)
+	if (p->advanced) {
+		z_drop(z_move(p->adv_pub));
+		return;
+	}
+#endif
+	z_drop(z_move(p->pub));
+}
+
+static void undeclare_subscription(struct mros_z_subscription *s)
+{
+#if defined(CONFIG_MROS_Z_TRANSIENT_LOCAL)
+	if (s->advanced) {
+		z_drop(z_move(s->adv_sub));
+		return;
+	}
+#endif
+	z_drop(z_move(s->sub));
+}
+
 void mros_z_fini(void)
 {
 	if (!g.opened) {
@@ -195,13 +226,13 @@ void mros_z_fini(void)
 
 	for (int i = 0; i < CONFIG_MROS_Z_MAX_PUBLISHERS; i++) {
 		if (g.pubs[i].used) {
-			z_drop(z_move(g.pubs[i].pub));
+			undeclare_publisher(&g.pubs[i]);
 			z_drop(z_move(g.pubs[i].token));
 		}
 	}
 	for (int i = 0; i < CONFIG_MROS_Z_MAX_SUBSCRIPTIONS; i++) {
 		if (g.subs[i].used) {
-			z_drop(z_move(g.subs[i].sub));
+			undeclare_subscription(&g.subs[i]);
 			z_drop(z_move(g.subs[i].token));
 		}
 	}
@@ -228,10 +259,97 @@ void mros_z_fini(void)
 	memset(&g, 0, sizeof(g));
 }
 
-static mros_z_publisher_t *create_publisher(const char *topic, const char *type_name,
-					   const char *type_hash)
+static const mros_z_qos_t default_pub_qos = {MROS_Z_RELIABLE, MROS_Z_VOLATILE, MROS_Z_KEEP_LAST, 7};
+static const mros_z_qos_t default_sub_qos = {MROS_Z_RELIABLE, MROS_Z_VOLATILE, MROS_Z_KEEP_LAST, 10};
+
+/* 対応していない QoS は、黙って変えずに失敗させる */
+static bool qos_is_supported(const mros_z_qos_t *qos, const char *topic)
 {
-	if (!g.opened || topic == NULL) {
+	if ((qos->reliability != MROS_Z_RELIABLE && qos->reliability != MROS_Z_BEST_EFFORT) ||
+	    (qos->durability != MROS_Z_VOLATILE && qos->durability != MROS_Z_TRANSIENT_LOCAL) ||
+	    (qos->history != MROS_Z_KEEP_LAST && qos->history != MROS_Z_KEEP_ALL) ||
+	    qos->depth == 0) {
+		LOG_ERR("invalid QoS: %s", topic);
+		return false;
+	}
+	if (qos->durability == MROS_Z_TRANSIENT_LOCAL &&
+	    !IS_ENABLED(CONFIG_MROS_Z_TRANSIENT_LOCAL)) {
+		LOG_ERR("transient_local needs CONFIG_MROS_Z_TRANSIENT_LOCAL=y: %s", topic);
+		return false;
+	}
+	return true;
+}
+
+/* rmw_zenoh の PublisherData::make と同じ設定にする */
+static int declare_publisher(struct mros_z_publisher *p, const z_loaned_keyexpr_t *ke,
+			     const z_publisher_options_t *pub_opts, const mros_z_qos_t *qos)
+{
+#if defined(CONFIG_MROS_Z_TRANSIENT_LOCAL)
+	p->advanced = qos->durability == MROS_Z_TRANSIENT_LOCAL;
+	if (p->advanced) {
+		ze_advanced_publisher_options_t opts;
+
+		ze_advanced_publisher_options_default(&opts);
+		opts.publisher_options = *pub_opts;
+		opts.publisher_detection = true;
+		ze_advanced_publisher_cache_options_default(&opts.cache);
+		opts.cache.is_enabled = true;
+		opts.cache.max_samples = qos->depth;
+		if (qos->reliability == MROS_Z_RELIABLE) {
+			opts.sample_miss_detection.is_enabled = true;
+			opts.sample_miss_detection.heartbeat_mode =
+				ZE_ADVANCED_PUBLISHER_HEARTBEAT_MODE_SPORADIC;
+			opts.sample_miss_detection.heartbeat_period_ms = 500;
+		}
+		return ze_declare_advanced_publisher(z_loan(g.session), &p->adv_pub, ke, &opts);
+	}
+#else
+	ARG_UNUSED(qos);
+#endif
+	return z_declare_publisher(z_loan(g.session), &p->pub, ke, pub_opts);
+}
+
+/* rmw_zenoh の SubscriptionData::init に合わせる（subscriber_detection を除く） */
+static int declare_subscription(struct mros_z_subscription *s, const z_loaned_keyexpr_t *ke,
+				z_owned_closure_sample_t *closure, const mros_z_qos_t *qos)
+{
+#if defined(CONFIG_MROS_Z_TRANSIENT_LOCAL)
+	s->advanced = qos->durability == MROS_Z_TRANSIENT_LOCAL;
+	if (s->advanced) {
+		ze_advanced_subscriber_options_t opts;
+
+		ze_advanced_subscriber_options_default(&opts);
+		/*
+		 * rmw_zenoh と違い、subscriber_detection は使わない。zenoh-pico 1.10.2 では、
+		 * このトークンの宣言（購読者の mutex → セッションの mutex）と、受信スレッドの
+		 * 問い合わせの終了処理（セッションの mutex → 購読者の mutex）が重なると、
+		 * デッドロックする（実機で確認）。過去分の受け取りには要らない。
+		 */
+		opts.subscriber_detection = false;
+		ze_advanced_subscriber_history_options_default(&opts.history);
+		opts.history.is_enabled = true;
+		opts.history.detect_late_publishers = true;
+		opts.history.max_samples = qos->depth;
+		if (qos->reliability == MROS_Z_RELIABLE) {
+			ze_advanced_subscriber_recovery_options_default(&opts.recovery);
+			opts.recovery.is_enabled = true;
+			/* Publisher の heartbeat で、最後のメッセージの欠落に気づく */
+			opts.recovery.last_sample_miss_detection.is_enabled = true;
+			opts.recovery.last_sample_miss_detection.periodic_queries_period_ms = 0;
+		}
+		return ze_declare_advanced_subscriber(z_loan(g.session), &s->adv_sub, ke,
+						      z_move(*closure), &opts);
+	}
+#else
+	ARG_UNUSED(qos);
+#endif
+	return z_declare_subscriber(z_loan(g.session), &s->sub, ke, z_move(*closure), NULL);
+}
+
+static mros_z_publisher_t *create_publisher(const char *topic, const char *type_name,
+					   const char *type_hash, const mros_z_qos_t *qos)
+{
+	if (!g.opened || topic == NULL || !qos_is_supported(qos, topic)) {
 		return NULL;
 	}
 
@@ -254,7 +372,7 @@ static mros_z_publisher_t *create_publisher(const char *topic, const char *type_
 	if (build_data_keyexpr(p->keyexpr, sizeof(p->keyexpr), topic, type_name, type_hash) < 0 ||
 	    rmw_zenoh_build_pub_liveliness(lv, sizeof(lv), g.zid, NODE_ID, id,
 					   CONFIG_MROS_Z_NODE_NAME, topic,
-					   type_name, type_hash) < 0) {
+					   type_name, type_hash, qos) < 0) {
 		LOG_ERR("topic name too long: %s", topic);
 		return NULL;
 	}
@@ -270,13 +388,18 @@ static mros_z_publisher_t *create_publisher(const char *topic, const char *type_
 
 	/*
 	 * zenoh-pico の publish は、既定（DROP）では、別のスレッドが送信中だと
-	 * 待たずに捨てる。ROS 2 の既定の QoS（reliable）に合わせて、送信を待つ。
+	 * 待たずに捨てる。reliable では、送信を待つ。best_effort では捨てる。
 	 */
 	z_publisher_options_t pub_opts;
 
 	z_publisher_options_default(&pub_opts);
-	pub_opts.congestion_control = Z_CONGESTION_CONTROL_BLOCK;
-	if (z_declare_publisher(z_loan(g.session), &p->pub, z_loan(ke), &pub_opts) < 0) {
+	if (qos->reliability == MROS_Z_BEST_EFFORT) {
+		pub_opts.congestion_control = Z_CONGESTION_CONTROL_DROP;
+		pub_opts.reliability = Z_RELIABILITY_BEST_EFFORT;
+	} else {
+		pub_opts.congestion_control = Z_CONGESTION_CONTROL_BLOCK;
+	}
+	if (declare_publisher(p, z_loan(ke), &pub_opts, qos) < 0) {
 		LOG_ERR("unable to declare publisher");
 		z_drop(z_move(p->token));
 		return NULL;
@@ -284,6 +407,7 @@ static mros_z_publisher_t *create_publisher(const char *topic, const char *type_
 
 	rmw_zenoh_fill_gid(p->gid, z_loan(g.session), (uint32_t)id);
 	p->seq = 0;
+	k_mutex_init(&p->lock);
 	p->used = true;
 	g.next_entity_id++;
 
@@ -291,7 +415,7 @@ static mros_z_publisher_t *create_publisher(const char *topic, const char *type_
 	return p;
 }
 
-static int publish_payload(mros_z_publisher_t *pub, z_owned_bytes_t *payload)
+static int publish_payload_locked(mros_z_publisher_t *pub, z_owned_bytes_t *payload)
 {
 	z_owned_bytes_t attachment;
 	z_owned_encoding_t encoding;
@@ -315,7 +439,18 @@ static int publish_payload(mros_z_publisher_t *pub, z_owned_bytes_t *payload)
 	opts.encoding = z_move(encoding);
 	opts.attachment = z_move(attachment);
 
-	ret = z_publisher_put(z_loan(pub->pub), z_move(*payload), &opts);
+#if defined(CONFIG_MROS_Z_TRANSIENT_LOCAL)
+	if (pub->advanced) {
+		ze_advanced_publisher_put_options_t adv_opts;
+
+		ze_advanced_publisher_put_options_default(&adv_opts);
+		adv_opts.put_options = opts;
+		ret = ze_advanced_publisher_put(z_loan(pub->adv_pub), z_move(*payload), &adv_opts);
+	} else
+#endif
+	{
+		ret = z_publisher_put(z_loan(pub->pub), z_move(*payload), &opts);
+	}
 	if (ret < 0) {
 		/* zenoh-pico のエラーコード（utils/result.h）を残す。-98 NO_SPACE、-100 TX_FAILED など */
 		printk("[WARN] [mros_z]: z_publisher_put failed: zenoh err %d\n", ret);
@@ -323,6 +458,15 @@ static int publish_payload(mros_z_publisher_t *pub, z_owned_bytes_t *payload)
 	}
 	pub->seq++;
 	return 0;
+}
+
+static int publish_payload(mros_z_publisher_t *pub, z_owned_bytes_t *payload)
+{
+	k_mutex_lock(&pub->lock, K_FOREVER);
+	int ret = publish_payload_locked(pub, payload);
+
+	k_mutex_unlock(&pub->lock);
+	return ret;
 }
 
 int mros_z_publish_string(mros_z_publisher_t *pub, const char *data)
@@ -383,9 +527,11 @@ static void on_sample(z_loaned_sample_t *sample, void *arg)
 
 static mros_z_subscription_t *create_subscription(const char *topic, const char *type_name,
 						  const char *type_hash, mros_z_string_cb_t cb,
-						  mros_z_raw_cb_t raw_cb, void *user_data)
+						  mros_z_raw_cb_t raw_cb, void *user_data,
+						  const mros_z_qos_t *qos)
 {
-	if (!g.opened || topic == NULL || (cb == NULL && raw_cb == NULL)) {
+	if (!g.opened || topic == NULL || (cb == NULL && raw_cb == NULL) ||
+	    !qos_is_supported(qos, topic)) {
 		return NULL;
 	}
 
@@ -408,7 +554,7 @@ static mros_z_subscription_t *create_subscription(const char *topic, const char 
 	if (build_data_keyexpr(s->keyexpr, sizeof(s->keyexpr), topic, type_name, type_hash) < 0 ||
 	    rmw_zenoh_build_sub_liveliness(lv, sizeof(lv), g.zid, NODE_ID, id,
 					   CONFIG_MROS_Z_NODE_NAME, topic,
-					   type_name, type_hash) < 0) {
+					   type_name, type_hash, qos) < 0) {
 		LOG_ERR("topic name too long: %s", topic);
 		return NULL;
 	}
@@ -427,8 +573,7 @@ static mros_z_subscription_t *create_subscription(const char *topic, const char 
 
 	z_closure(&closure, on_sample, NULL, s);
 	z_view_keyexpr_from_str_unchecked(&ke, s->keyexpr);
-	if (z_declare_subscriber(z_loan(g.session), &s->sub, z_loan(ke), z_move(closure),
-				 NULL) < 0) {
+	if (declare_subscription(s, z_loan(ke), &closure, qos) < 0) {
 		LOG_ERR("unable to declare subscriber");
 		z_drop(z_move(s->token));
 		return NULL;
@@ -443,7 +588,8 @@ static mros_z_subscription_t *create_subscription(const char *topic, const char 
 
 mros_z_publisher_t *mros_z_create_publisher_string(const char *topic)
 {
-	return create_publisher(topic, RMW_ZENOH_STRING_TYPE_NAME, RMW_ZENOH_STRING_TYPE_HASH);
+	return create_publisher(topic, RMW_ZENOH_STRING_TYPE_NAME, RMW_ZENOH_STRING_TYPE_HASH,
+				&default_pub_qos);
 }
 
 mros_z_publisher_t *mros_z_create_publisher_raw(const char *topic, const char *type_name,
@@ -452,7 +598,16 @@ mros_z_publisher_t *mros_z_create_publisher_raw(const char *topic, const char *t
 	if (type_name == NULL || type_hash == NULL) {
 		return NULL;
 	}
-	return create_publisher(topic, type_name, type_hash);
+	return create_publisher(topic, type_name, type_hash, &default_pub_qos);
+}
+
+mros_z_publisher_t *mros_z_create_publisher_qos(const char *topic, const char *type_name,
+						const char *type_hash, const mros_z_qos_t *qos)
+{
+	if (type_name == NULL || type_hash == NULL || qos == NULL) {
+		return NULL;
+	}
+	return create_publisher(topic, type_name, type_hash, qos);
 }
 
 mros_z_subscription_t *mros_z_create_subscription_string(const char *topic,
@@ -460,7 +615,8 @@ mros_z_subscription_t *mros_z_create_subscription_string(const char *topic,
 							 void *user_data)
 {
 	return create_subscription(topic, RMW_ZENOH_STRING_TYPE_NAME,
-				   RMW_ZENOH_STRING_TYPE_HASH, cb, NULL, user_data);
+				   RMW_ZENOH_STRING_TYPE_HASH, cb, NULL, user_data,
+				   &default_sub_qos);
 }
 
 mros_z_subscription_t *mros_z_create_subscription_raw(const char *topic, const char *type_name,
@@ -470,7 +626,19 @@ mros_z_subscription_t *mros_z_create_subscription_raw(const char *topic, const c
 	if (type_name == NULL || type_hash == NULL) {
 		return NULL;
 	}
-	return create_subscription(topic, type_name, type_hash, NULL, cb, user_data);
+	return create_subscription(topic, type_name, type_hash, NULL, cb, user_data,
+				   &default_sub_qos);
+}
+
+mros_z_subscription_t *mros_z_create_subscription_qos(const char *topic, const char *type_name,
+						      const char *type_hash,
+						      const mros_z_qos_t *qos, mros_z_raw_cb_t cb,
+						      void *user_data)
+{
+	if (type_name == NULL || type_hash == NULL || qos == NULL) {
+		return NULL;
+	}
+	return create_subscription(topic, type_name, type_hash, NULL, cb, user_data, qos);
 }
 
 /* ---- Service Server (#11) ---- */

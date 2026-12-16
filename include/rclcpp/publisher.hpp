@@ -8,6 +8,7 @@
 #include <zephyr/sys/printk.h>
 
 #include "rclcpp/detail/message_traits.hpp"
+#include "rclcpp/qos.hpp"
 
 namespace rclcpp {
 
@@ -18,9 +19,9 @@ public:
 	using Traits = detail::MessageTraits<MessageT>;
 
 	/* 失敗時は nullptr（例外は使わない） */
-	static SharedPtr create(const std::string &topic)
+	static SharedPtr create(const std::string &topic, const QoS &qos)
 	{
-		void *handle = Traits::create_publisher(topic.c_str());
+		void *handle = Traits::create_publisher(topic.c_str(), qos.raw());
 
 		if (handle == nullptr) {
 			return nullptr;

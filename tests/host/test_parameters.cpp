@@ -26,7 +26,8 @@ static std::string g_event_topic;
 extern "C" {
 int mros_z_init(const char *) { return 0; }
 void mros_z_fini(void) {}
-mros_z_publisher_t *mros_z_create_publisher_raw(const char *topic, const char *, const char *)
+mros_z_publisher_t *mros_z_create_publisher_qos(const char *topic, const char *, const char *,
+						const mros_z_qos_t *)
 {
 	g_event_topic = topic;
 	return reinterpret_cast<mros_z_publisher_t *>(0x1);

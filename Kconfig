@@ -18,6 +18,8 @@ menuconfig MROS_Z
 	select ZENOH_PICO_TCP_NODELAY
 	select ZENOH_PICO_UNICAST_PEER
 	select ZENOH_PICO_UNICAST_TRANSPORT
+	# Publisher の reliability（best_effort）の指定に要る
+	select ZENOH_PICO_UNSTABLE_API
 	# zenoh-pico は TCP の受信に SO_RCVTIMEO（100 ms）を設定する。Zephyr ではこれが無いと
 	# setsockopt が失敗し（zenoh-pico は無視する）、受信がブロックしたままになる。
 	# 1.9 以降は受信・keepalive・lease が 1 つのスレッドで動くので、ルータが黙ると lease の判定が止まる（#42）
@@ -117,22 +119,45 @@ config MROS_Z_MAX_PENDING_CALLS
 	default 4
 	range 1 32
 
+config MROS_Z_TRANSIENT_LOCAL
+	bool "Transient local durability (QoS)"
+	select ZENOH_PICO_ADVANCED_PUBLICATION
+	select ZENOH_PICO_ADVANCED_SUBSCRIPTION
+	help
+	  Support QoS().transient_local(): a publisher keeps the last messages
+	  and gives them to subscriptions that join later, and a subscription
+	  asks for them. Without this option, creating such a publisher or
+	  subscription fails.
+
+config MROS_Z_KEEP_ALL_DEPTH
+	int "Depth used for the KeepAll history (QoS)"
+	default 64
+	range 1 1024
+	help
+	  KeepAll has no limit in ROS 2. Here the queue is limited to this
+	  depth to protect the heap; older messages are dropped beyond it.
+
 config MROS_Z_THREADS
-	bool "std::thread for unmodified ROS 2 samples"
+	bool "Worker threads for MultiThreadedExecutor and std::thread"
 	depends on CPP && !SMP
 	help
-	  The Zephyr SDK toolchain has no std::thread. This provides one that runs
-	  on a small fixed pool of threads. It requires CONFIG_TIMESLICING=n.
+	  A small fixed pool of threads, used by
+	  rclcpp::executors::MultiThreadedExecutor and by a std::thread for
+	  unmodified ROS 2 samples (the Zephyr SDK toolchain has none).
+	  It requires CONFIG_TIMESLICING=n.
 
 if MROS_Z_THREADS
 
 config MROS_Z_MAX_THREADS
-	int "Number of threads for std::thread"
+	int "Number of worker threads"
 	default 2
-	range 1 8
+	range 1 7
+	help
+	  MultiThreadedExecutor uses these and the thread that calls spin().
+	  While it spins, the workers it uses are not available to std::thread.
 
 config MROS_Z_THREAD_STACK_SIZE
-	int "Stack size of each std::thread"
+	int "Stack size of each worker thread"
 	default 8192
 
 endif # MROS_Z_THREADS

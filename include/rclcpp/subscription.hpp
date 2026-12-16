@@ -20,10 +20,17 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
+#include "rclcpp/callback_group.hpp"
 #include "rclcpp/detail/message_traits.hpp"
 #include "rclcpp/detail/wake.hpp"
+#include "rclcpp/qos.hpp"
 
 namespace rclcpp {
+
+/* create_subscription の 4 つ目の引数。今は callback_group だけ */
+struct SubscriptionOptions {
+	CallbackGroup::SharedPtr callback_group;
+};
 
 class SubscriptionBase {
 public:
@@ -66,10 +73,11 @@ public:
 	using Callback = std::function<void(const std::shared_ptr<MessageT> &)>;
 
 	/* 失敗時は nullptr（例外は使わない） */
-	static SharedPtr create(const std::string &topic, std::size_t depth, Callback callback)
+	static SharedPtr create(const std::string &topic, const QoS &qos, Callback callback)
 	{
-		SharedPtr sub(new Subscription<MessageT>(depth, std::move(callback)));
-		void *handle = Traits::create_subscription(topic.c_str(), &on_raw, sub.get());
+		SharedPtr sub(new Subscription<MessageT>(qos.depth(), std::move(callback)));
+		void *handle = Traits::create_subscription(topic.c_str(), qos.raw(), &on_raw,
+							   sub.get());
 
 		if (handle == nullptr) {
 			return nullptr;

@@ -1,7 +1,8 @@
 /*
  * mros-z public API (#5: String の Topic、#msg-types: 任意の型の Topic、#11: Service Server と Client)
  *
- * スレッドセーフではない。mros_z_init と create_* は 1 つのスレッドから順に呼ぶこと。
+ * mros_z_init と create_* はスレッドセーフではない。1 つのスレッドから順に呼ぶこと。
+ * publish は、複数のスレッドから呼んでよい。
  */
 #ifndef MROS_Z_MROS_Z_H_
 #define MROS_Z_MROS_Z_H_
@@ -50,14 +51,37 @@ mros_z_subscription_t *mros_z_create_subscription_string(const char *topic,
 /** CDR のバイト列を受信したときに呼ばれるコールバック（zenoh の受信スレッドから呼ばれる） */
 typedef void (*mros_z_raw_cb_t)(const uint8_t *cdr, size_t len, void *user_data);
 
-/** 任意の型の Publisher を作る。失敗時は NULL */
+/** Topic の QoS。値の意味は ROS 2 と同じ（数値も rmw の定義に合わせている） */
+typedef enum { MROS_Z_RELIABLE = 1, MROS_Z_BEST_EFFORT = 2 } mros_z_reliability_t;
+typedef enum { MROS_Z_TRANSIENT_LOCAL = 1, MROS_Z_VOLATILE = 2 } mros_z_durability_t;
+typedef enum { MROS_Z_KEEP_LAST = 1, MROS_Z_KEEP_ALL = 2 } mros_z_history_t;
+
+typedef struct {
+	mros_z_reliability_t reliability;
+	mros_z_durability_t durability; /* TRANSIENT_LOCAL には CONFIG_MROS_Z_TRANSIENT_LOCAL=y が必要 */
+	mros_z_history_t history;
+	/* 受信キューは呼び出し側が持つ。ここでは、相手への通知と、TRANSIENT_LOCAL で残す数に使う */
+	size_t depth;
+} mros_z_qos_t;
+
+/** QoS を指定して、任意の型の Publisher を作る。失敗時（対応していない QoS を含む）は NULL */
+mros_z_publisher_t *mros_z_create_publisher_qos(const char *topic, const char *type_name,
+						const char *type_hash, const mros_z_qos_t *qos);
+
+/** QoS を指定して、任意の型の Subscription を作る。失敗時（対応していない QoS を含む）は NULL */
+mros_z_subscription_t *mros_z_create_subscription_qos(const char *topic, const char *type_name,
+						      const char *type_hash,
+						      const mros_z_qos_t *qos, mros_z_raw_cb_t cb,
+						      void *user_data);
+
+/** 任意の型の Publisher を、既定の QoS（reliable、volatile、keep last 7）で作る。失敗時は NULL */
 mros_z_publisher_t *mros_z_create_publisher_raw(const char *topic, const char *type_name,
 						const char *type_hash);
 
 /** CDR のバイト列を publish する。0 なら成功、負なら -errno */
 int mros_z_publish_raw(mros_z_publisher_t *pub, const uint8_t *cdr, size_t len);
 
-/** 任意の型の Subscription を作る。失敗時は NULL */
+/** 任意の型の Subscription を、既定の QoS（reliable、volatile、keep last 10）で作る。失敗時は NULL */
 mros_z_subscription_t *mros_z_create_subscription_raw(const char *topic, const char *type_name,
 						      const char *type_hash, mros_z_raw_cb_t cb,
 						      void *user_data);

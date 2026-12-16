@@ -11,7 +11,7 @@
  *   }
  *
  * Response は zenoh の受信スレッドでキューに積み、spin のスレッドで変換して future を完了させる。
- * future と Client は、spin のスレッドから使うこと。
+ * future と Client は、spin のスレッド（コールバックの中を含む）から使うこと。
  *
  * ROS 2 との違い: 返す future は std::future ではない（get は待たない）。
  * Response がないまま終わった呼び出し（Server がいない、10 秒の時間切れ）は、failed() が true になる。
@@ -138,13 +138,17 @@ public:
 
 		mros_z::cdr::Codec<Request>::write(w, *request);
 		/* 返事は送信の直後に別のスレッドから届くことがあるので、先に登録する */
+		k_mutex_lock(&mutex_, K_FOREVER);
 		pending_[seq] = Pending{state, std::move(callback)};
+		k_mutex_unlock(&mutex_);
 
 		const int ret = mros_z_client_call_raw(handle_, seq, w.data(), w.size(), 0);
 
 		if (ret != 0) {
 			printk("[WARN] [mros_z]: service call failed: %d\n", ret);
+			k_mutex_lock(&mutex_, K_FOREVER);
 			pending_.erase(seq);
+			k_mutex_unlock(&mutex_);
 			state->done = true;
 		}
 		return SharedFuture(state);
@@ -154,29 +158,32 @@ public:
 	{
 		for (;;) {
 			Reply reply;
+			Pending pending;
 			bool found = false;
+			bool known = false;
 
 			k_mutex_lock(&mutex_, K_FOREVER);
 			if (!replies_.empty()) {
 				reply = std::move(replies_.front());
 				replies_.pop_front();
 				found = true;
+
+				auto it = pending_.find(reply.seq);
+
+				if (it != pending_.end()) {
+					pending = std::move(it->second);
+					pending_.erase(it);
+					known = true;
+				}
 			}
 			k_mutex_unlock(&mutex_);
 
 			if (!found) {
 				return;
 			}
-
-			auto it = pending_.find(reply.seq);
-
-			if (it == pending_.end()) {
+			if (!known) {
 				continue;
 			}
-
-			Pending pending = std::move(it->second);
-
-			pending_.erase(it);
 			pending.state->response = decode(reply.cdr);
 			pending.state->done = true;
 			if (!pending.state->response) {
@@ -241,8 +248,8 @@ private:
 
 	mros_z_client_t *handle_ = nullptr;
 	int64_t next_seq_ = 1;
-	std::map<int64_t, Pending> pending_; /* spin のスレッドだけが触る */
-	struct k_mutex mutex_;
+	struct k_mutex mutex_; /* pending_ と replies_ */
+	std::map<int64_t, Pending> pending_;
 	std::deque<Reply> replies_;
 };
 
