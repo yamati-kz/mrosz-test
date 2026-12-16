@@ -309,7 +309,7 @@ static int declare_publisher(struct mros_z_publisher *p, const z_loaned_keyexpr_
 	return z_declare_publisher(z_loan(g.session), &p->pub, ke, pub_opts);
 }
 
-/* rmw_zenoh の SubscriptionData::init と同じ設定にする */
+/* rmw_zenoh の SubscriptionData::init に合わせる（subscriber_detection を除く） */
 static int declare_subscription(struct mros_z_subscription *s, const z_loaned_keyexpr_t *ke,
 				z_owned_closure_sample_t *closure, const mros_z_qos_t *qos)
 {
@@ -319,7 +319,13 @@ static int declare_subscription(struct mros_z_subscription *s, const z_loaned_ke
 		ze_advanced_subscriber_options_t opts;
 
 		ze_advanced_subscriber_options_default(&opts);
-		opts.subscriber_detection = true;
+		/*
+		 * rmw_zenoh と違い、subscriber_detection は使わない。zenoh-pico 1.10.2 では、
+		 * このトークンの宣言（購読者の mutex → セッションの mutex）と、受信スレッドの
+		 * 問い合わせの終了処理（セッションの mutex → 購読者の mutex）が重なると、
+		 * デッドロックする（実機で確認）。過去分の受け取りには要らない。
+		 */
+		opts.subscriber_detection = false;
 		ze_advanced_subscriber_history_options_default(&opts.history);
 		opts.history.is_enabled = true;
 		opts.history.detect_late_publishers = true;

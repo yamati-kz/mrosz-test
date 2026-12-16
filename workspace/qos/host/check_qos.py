@@ -36,11 +36,19 @@ for text in ("early 1", "early 2"):
     config.publish(String(data=text))
 print("published /config early 1, early 2", flush=True)
 
-# 起動し直したボード（/sensor の番号が小さい）を待つ
+# 起動し直したボードを待つ。書き込む前のボードが動いていれば、/sensor の番号が戻るのを待つ
 first = []
 s = node.create_subscription(String, "sensor", lambda m: first.append(int(m.data)), qos_profile_sensor_data)
-spin(240, lambda: first and first[-1] < 30)
-if not first or first[-1] >= 30:
+spin(5)
+running = bool(first)
+
+
+def restarted():
+    return any(b < a for a, b in zip(first, first[1:])) if running else bool(first)
+
+
+spin(240, restarted)
+if not restarted():
     print("QOS RESULT FAIL (board did not start)", flush=True)
     sys.exit(1)
 node.destroy_subscription(s)
