@@ -14,10 +14,10 @@ mros-z のメッセージ型の生成 (#msg-types, #10)
 Goal / Result / Feedback の構造体と、SendGoal / GetResult / FeedbackMessage の型名と型ハッシュが入る。
 
 対応する .msg の記法:
-  プリミティブ全種（int8〜uint64、float32/64、bool、byte、char、string）
-  string<=N、T[N]、T[]、T[<=N]、他の型の入れ子（pkg/Name、同じパッケージ内は Name、Header）
+  プリミティブ全種（int8〜uint64、float32/64、bool、byte、char、string、wstring）
+  string<=N、wstring<=N、T[N]、T[]、T[<=N]、他の型の入れ子（pkg/Name、同じパッケージ内は Name、Header）
   定数（uint8 FOO=1、string BAR="x"）と、プリミティブの既定値
-  非対応: wstring / wchar（エラーで止まる）。string の既定値と配列の既定値は無視する
+  非対応: wchar（ROS 2 の .msg にもない。エラーで止まる）。string / wstring の既定値と配列の既定値は無視する
 
 使い方:
   tools/mros_z_gen.py                      # msgs/ の全型を include/ へ生成する
@@ -50,11 +50,12 @@ PRIMITIVES = {
     "int64": (8, "int64_t"), "uint64": (9, "uint64_t"), "float32": (10, "float"),
     "float64": (11, "double"), "char": (13, "uint8_t"), "bool": (15, "bool"),
     "byte": (16, "uint8_t"), "string": (17, "std::string"),
+    "wstring": (18, "std::u16string"),
 }
-UNSUPPORTED = ("wstring", "wchar")
+UNSUPPORTED = ("wchar",)
 INT_SUFFIX = {"int64": "LL", "uint64": "ULL"}
 NESTED = 1
-BOUNDED_STRING = 21
+BOUNDED_STRING = {"string": 21, "wstring": 22}
 ARRAY, BOUNDED_SEQ, UNBOUNDED_SEQ = 48, 96, 144
 
 CONST_RE = re.compile(r"^\s*(\S+)\s+(\w+)\s*=\s*(.*?)\s*$")
@@ -273,7 +274,7 @@ def type_description(msgs, m):
         nested = resolve(msgs, m, f.base)
         tid = NESTED if nested else PRIMITIVES[f.base][0]
         if f.string_cap:
-            tid = BOUNDED_STRING
+            tid = BOUNDED_STRING[f.base]
         cap = 0
         if f.array:
             kind, cap = f.array
@@ -331,7 +332,7 @@ def cpp_bool(v):
 
 
 def cpp_default(f):
-    if f.default is None or f.base == "string":
+    if f.default is None or f.base in ("string", "wstring"):
         return "{}"
     if f.array:
         return "{}"
@@ -343,11 +344,13 @@ def cpp_default(f):
 def cpp_const(m, c):
     if c.ctype not in PRIMITIVES:
         sys.exit(f"{m.full}: 定数 {c.name} の型 '{c.ctype}' には対応していません")
-    if c.ctype == "string":
+    if c.ctype in ("string", "wstring"):
         v = c.value
         if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
             v = v[1:-1]
         v = v.replace("\\", "\\\\").replace('"', '\\"')
+        if c.ctype == "wstring":
+            return f'\tstatic constexpr const char16_t *{c.name} = u"{v}";'
         return f'\tstatic constexpr const char *{c.name} = "{v}";'
     v = c.value
     if c.ctype == "bool":

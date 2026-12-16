@@ -44,7 +44,8 @@ g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
 GEN=/tmp/mros_z_gen_test
 rm -rf "$GEN"
 python3 tools/mros_z_gen.py --msgs-dir tests/host/msgs \
-    --only mrosz_test_msgs/msg/Primitives mrosz_test_msgs/msg/Arrays --out "$GEN" > /dev/null
+    --only mrosz_test_msgs/msg/Primitives mrosz_test_msgs/msg/Arrays \
+    mrosz_test_msgs/msg/Wide example_interfaces/msg/WString --out "$GEN" > /dev/null
 g++ $FLAGS -I"$GEN" -Iinclude tests/host/test_any_msgs.cpp -o /tmp/test_any_msgs
 /tmp/test_any_msgs
 
@@ -57,9 +58,9 @@ g++ $FLAGS -I"$GEN" -Iinclude tests/host/test_any_srv.cpp -o /tmp/test_any_srv
 # 3. 対応していない記法は、黙って通さず、エラーで止める
 BAD=$(mktemp -d)
 mkdir -p "$BAD/bad/msg"
-echo "wstring w" > "$BAD/bad/msg/W.msg"
+echo "wchar w" > "$BAD/bad/msg/W.msg"
 if python3 tools/mros_z_gen.py --msgs-dir "$BAD" --only bad/msg/W --out "$BAD/out" > /dev/null 2>&1; then
-    echo "wstring がエラーになりませんでした"
+    echo "wchar がエラーになりませんでした"
     rm -rf "$BAD"
     exit 1
 fi
