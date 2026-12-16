@@ -786,7 +786,7 @@ node->create_subscription<std_msgs::msg::String>("config", rclcpp::QoS(1).transi
 - Service と Action の QoS は固定のまま
 - サンプル: `workspace/qos`。orin 側の確認は `host/check_qos.py`（ボードに書き込む前に始める）
 
-実機での確認（2026-12-17、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）。`check_qos.py` を 3 周行い、3 周とも全部合格:
+実機での確認（2026-12-16、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）。`check_qos.py` を 3 周行い、3 周とも全部合格:
 
 | 項目 | 結果 |
 |---|---|
