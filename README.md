@@ -718,7 +718,7 @@ ros2 topic pub /reply std_msgs/msg/String "{data: hello}"           # コンソ�
 
 ## Parameter（#18）
 
-> **注意（#26）:** パラメータの `set` のあとに、まれにボードが `abort()` で落ちることがある（原因は調査中）。`ros2 param set` を使う用途では、この点に注意すること。詳細は下の「既知の問題（#26）」を参照。
+> **注意（#26）:** パラメータの `set` のあとに、まれにボードが `abort()` で落ちることがあった（zenoh-pico 1.8.0 のとき）。1.10.2 では再現しなくなったが、原因は未特定。`ros2 param set` を使う用途では、この点に注意すること。詳細は下の「既知の問題（#26）」を参照。
 
 `rclcpp::Node` のパラメータ API と、`ros2 param` から操作できる Parameter Services を実装した。
 最初にパラメータ API を使った時点で、`<node>/get_parameters` など 6 つの Service と `/parameter_events` の Publisher を作る（使わなければ、何も作らない）。
@@ -762,13 +762,18 @@ ros2 topic echo /parameter_events
 | `ros2 param set /mros_z_node count hello`（型違い） | 失敗: `Wrong parameter type, parameter {count} is of type {integer}, setting it to type {string} is not allowed.` |
 | `ros2 param describe /mros_z_node count` | 型、説明（`0 to 100`）、範囲（最小 0、最大 100、ステップ 1）が出る |
 | `set` を繰り返す（30 回、300 回） | 成功する `set` は、すべて反映された（ハンドラ入りのビルド） |
+| `ros2 param dump /mros_z_node` | 4 つのパラメータの値が出る。`set` したあとは、変更後の値が出る（2026-12-16） |
+| `ros2 param set /mros_z_node enabled false` / `true`（bool） | 成功。`get` に反映される（2026-12-16） |
+| `ros2 param set /mros_z_node gain 1.25`、`gain -- -0.1`（double） | 成功。`get` に反映される（2026-12-16） |
 | 範囲外の `set` を 22 回連続 | すべて拒否された。ボードは動き続けた |
 
-未確認: `ros2 param dump`、`ros2 param set` の `enabled`（bool）と `gain`（double）、`/parameter_events` に `/mros_z_node` からの通知が出ること（`ros2 topic echo` には、orin 側のノードの通知だけが見えた）。
+`/parameter_events` に `/mros_z_node` からの通知が出ることは、2026-12-16 に確認した（`ros2 topic echo` で、`set` 50 回分の通知を受信）。
 
 #### 既知の問題（#26）
 
-パラメータの `set` のあとに、**まれにボードが `abort()` で落ちる**ことがある。原因は調査中。
+zenoh-pico 1.8.0 を使っていたとき、パラメータの `set` のあとに、**まれにボードが `abort()` で落ちる**ことがあった。1.10.2 に移行してからの試験では**再現しなくなったが、原因は未特定**。直ったとは確認できていない。
+
+1.8.0 のとき（2026-12-07、12-08）に分かったこと:
 
 - `set` のコールバック（`[INFO] [rclcpp]: set ...`）の直後に `abort()` が出る。落ちるのは main スレッド。
 - 実機で約 6 回確認した。いずれも、致命的エラーのハンドラ（`k_sys_fatal_error_handler`）を入れていないビルドで、起動後の最初の数回の `set` で落ちた。
@@ -776,13 +781,52 @@ ros2 topic echo /parameter_events
 - 別の回に、`abort()` なしで出力が止まった。`picocom` を開くとボードがリセットされるので、再起動しただけの可能性もある。
 - スタック不足ではない（main スレッドで約 12.8 KB / 16 KB が余っている）。ホストテストの AddressSanitizer / UBSan / valgrind でも問題は出ない。
 
+- 12-08 に、過去に落ちたコミット（a8fae19、ハンドラなし、1.8.0）で `set` を約 100 回試したときは、落ちなかった。1.8.0 でも、いつも再現するわけではない。
+
+1.10.2 での再現試験（2026-12-16、Nucleo-H743ZI2 と orin、ハンドラなしのビルド）: **16 周、成功した `set` 160 回で、`abort()` も出力の停止も 0 回**。1 周は「書き込み → 起動 → `ros2 param set /mros_z_node my_parameter ROS` が 10 回成功するまで繰り返す」。
+
+| 最初の `set` を送り始める時点 | `/parameter_events` の受信 | 周 | 成功した `set` | `abort()` |
+|---|---|---|---|---|
+| 書き込みの直後 | なし | 6 | 60 | 0 |
+| 書き込みの直後 | あり（`ros2 topic echo`） | 5 | 50 | 0 |
+| 起動から 25 秒後 | なし | 3 | 30 | 0 |
+| 起動から 60 秒後 | なし | 2 | 20 | 0 |
+
+このほか、ハンドラ入りのビルドで、1 回の起動の中で `ros2 param dump`（過去に出力が止まった回の操作）を 2 回、`enabled` と `gain` の成功する `set` を合わせて 5 回試した（2026-12-16）。`abort()` も出力の停止もなかった。
+
+まだ試していない条件（1.10.2）:
+
+- `set` を長時間くり返す連続運転（1 回の起動で送った `set` は 10 回まで）
+- 起動から数回 `set` を通し、時間をおいてからの `set`（過去に 1 回、`set` を 6 回通したあと、63 秒の時点で落ちた）
+- `my_parameter` 以外の `set` と、`ros2 param dump` のくり返し
+- 範囲外の `set`
+
 調べるための道具として、`workspace/parameter_cpp` に次を入れてある。
 
 - 致命的エラー時に、スタック上のコードのアドレスを表示する（`arm-zephyr-eabi-addr2line -e build/zephyr/zephyr.elf -f -C <アドレス>` で関数名になる）。
 - 10 秒ごとに、全スレッドのスタックの余りを `[stack] ...` として表示する（`CONFIG_THREAD_STACK_INFO`、`CONFIG_INIT_STACKS`）。
 - `-DABORT_TRACE=ON` でビルドすると、同様のハンドラを別ファイル（`src/abort_trace.c`）から入れる。
 
-落ちた状態を、リセットせずにデバッガから読む手順は、#26 に書いてある。
+##### 落ちた状態を、リセットせずにデバッガから読む
+
+`west debug` と `west attach` は、ボードをリセットするなどして、落ちた状態を失う。落ちたら、`picocom` を開き直したり書き込んだりせずに、次を実行する。`ELF` は、**書き込んだものと同じ ELF** にする。
+
+```bash
+ELF=$HOME/mros-z_ws/build/zephyr/zephyr.elf
+SDK=$HOME/zephyr-sdk-1.0.1
+OCD=$SDK/hosttools/sysroots/x86_64-pokysdk-linux/usr
+$SDK/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gdb $ELF -batch \
+  -ex "target extended-remote | $OCD/bin/openocd -s $OCD/share/openocd/scripts -f board/st_nucleo_h743zi.cfg -c 'reset_config none' -c 'gdb_port pipe; log_output /tmp/ocd.log'" \
+  -ex "monitor halt" -ex "info registers" \
+  -ex "p _kernel.cpus[0].current == &z_main_thread" \
+  -ex "x/120xw \$psp" \
+  -ex "x/120xw z_main_thread.callee_saved.psp" \
+  -ex "monitor resume" -ex "detach"
+```
+
+- `p` の結果が 1 なら、main スレッドが動いていたので、`$psp` の方を読む。0 なら、`z_main_thread.callee_saved.psp` の方を読む。
+- 出力のうち `0x080.....` の値がコードのアドレスの候補。`$SDK/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-addr2line -e $ELF -f -C -p <アドレス...>` で関数名にする。
+- 2026-12-16 に、**動いているボード**で確認した。リセットせずに main のスタックを読めて、再開後もボードは動き続けた。`abort()` で落ちた状態のボードでは、まだ試していない。
 
 ## Service Client
 
