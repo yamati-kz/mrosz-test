@@ -19,7 +19,7 @@
 
 #include "rclcpp/rclcpp.hpp"
 
-#include "net_helper.h"
+#include "mros_z-platform.h"
 
 using namespace std::chrono_literals;
 
@@ -59,7 +59,7 @@ static void print_thread(const struct k_thread *thread, void *)
 
 int main(void)
 {
-	int ret = net_helper_wait_ipv4(K_SECONDS(60));
+	int ret = mros_z_platform_network_connect();
 
 	if (ret != 0) {
 		return ret;
