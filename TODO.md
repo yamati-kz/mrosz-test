@@ -37,7 +37,7 @@ mros-z に残っている課題の一覧（2026-12-16 時点）。README、NOTES
 | ノード | 1 つのファームで複数のノード名（今は `CONFIG_MROS_Z_NODE_NAME` の 1 つだけ） |
 | QoS | Service と Action の QoS の指定（Action の `status` は、ROS 2 では `transient_local`）、`deadline` / `lifespan` / `liveliness` |
 | Service | `rmw_request_id_t` 付きのコールバック、公式の `examples_rclcpp_minimal_client` の無修正ビルド |
-| メッセージ型 | `wstring`、`wchar`（今は、生成時にエラーで止める） |
+| メッセージ型 | `wchar`（生成時にエラーで止める。ROS 2 の `.msg` でも使えない） |
 
 ## 4. 移植と最適化
 

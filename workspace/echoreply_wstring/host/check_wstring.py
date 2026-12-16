@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""echoreply_wstring の相手役。/to_stm に送り、/to_linux の返事が「送った文字列 + （mROS Z）」かを確かめる。"""
+"""echoreply_wstring の相手役。ボードが起動してから始める（書き込み中に送った分は届かない）。
+/to_stm に送り、/to_linux の返事が「送った文字列 + （mROS Z）」かを確かめる。"""
 import sys
 import time
 
