@@ -17,9 +17,10 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 
 | 区分 | 内容 |
 |---|---|
-| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 23 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
+| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 24 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
 | Topic | `String`、`Float32`、`UInt16`、`Twist`、`Pose`、`Image`、`Imu` など（`.msg` から生成） |
 | Service / Action | Service（Server / Client）、Action（Server / Client）。公式サンプルを無修正でビルド（`ros2_talker`、`ros2_listener`、`ros2_action_server` ほか） |
+| Parameter | `declare_parameter` などの API と、`ros2 param` からの操作（既知の問題は [#26](https://github.com/yamati-kz/mrosz-test/issues/26)） |
 | 実行 | Timer、`SingleThreadedExecutor`、`spin` |
 | CI | ホストテストと、全サンプルの `nucleo_h743zi` 向けビルド |
 
@@ -36,7 +37,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 | `pub_image` | `workspace/pub_image` | 実機確認済み（mono8、32x24） |
 | `pub_long_string_sub_crc` | `workspace/pub_long_string_sub_crc` | 実機確認済み（4343 バイトの String を分割して publish、orin の `host/sub_long_string_pub_crc.py` が返す CRC32 と一致。`CONFIG_NET_BUF_TX_COUNT=160` が必要） |
 | `mturtle_teleop` | `workspace/mturtle_teleop` | 実機確認済み（シリアルのキー入力で `/turtle1/cmd_vel` に Twist を publish。orin の標準の `turtlesim` で亀が動くことを確認） |
-| `mturtle_teleop_joy` | - | 未対応。今後実機確認を行う |
+| `mturtle_teleop_joy` | - | 作業中（`feature/mturtle-teleop-joy`。main には未収録）。[TODO.md](TODO.md) を参照 |
 | `pub_camera_image` | - | 未対応。今後実機確認を行う |
 
 mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`cpp_check`、`ros2_*`。
@@ -50,15 +51,15 @@ mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）�
 
 ### 今後の課題
 
-- 未対応のサンプル（上の表）の対応と、実機確認
-- Parameter（[#18](https://github.com/yamati-kz/mrosz-test/issues/18)）と、まれに abort する件（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)）
+残っている課題は [TODO.md](TODO.md) にまとめた。優先して進めるものは次の 3 つ。
+
+- `mturtle_teleop_joy` の追加
 - マイコンの時計が約 1% 速い件（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)）
-- ESP32、Raspberry Pi Pico などの他のボードへの対応（確認済みのボードは、現状 NUCLEO-H743ZI2 のみ）
-- ROM / RAM 使用量の削減
+- Parameter の `set` で、まれに `abort()` する件（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)。zenoh-pico 1.10.2 では再現していないが、原因は未特定）
 
 ## 当面の対象（#5）
 
-- Topic、Service、Action（Server / Client）、Executor に対応（Parameter は未対応。#18、#26）
+- Topic、Service、Action（Server / Client）、Executor、Parameter（#18）に対応
 - Zenoh は client モード
 - 評価ボード: ST Nucleo-H743ZI2（Zephyr のボード名 `nucleo_h743zi`）
 - Zephyr 本体と zenoh-pico は、このリポジトリに含めず、`west.yml` で外から取得する
@@ -118,7 +119,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` の全サンプル 23 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` の全サンプル 24 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
