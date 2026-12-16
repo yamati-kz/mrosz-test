@@ -18,6 +18,12 @@ g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
 g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
     -Itests/host/stub -Iinclude tests/host/test_executor.cpp -o /tmp/test_executor
 
+# 1c'. MultiThreadedExecutor と CallbackGroup: 本物のスレッドで、同時に動く数とタイミングを確かめる
+g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' -DCONFIG_MROS_Z_THREADS=1 -DCONFIG_MROS_Z_MAX_THREADS=2 \
+    -pthread -Itests/host/stub_mt -Itests/host/stub -Iinclude \
+    tests/host/test_multi_threaded_executor.cpp -o /tmp/test_multi_threaded_executor
+/tmp/test_multi_threaded_executor
+
 # 1d. パラメータ（#18）: API と、Parameter Services（ros2 param の相手）
 g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
     -Itests/host/stub -Iinclude tests/host/test_parameters.cpp -o /tmp/test_parameters

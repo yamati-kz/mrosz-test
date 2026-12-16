@@ -3,6 +3,7 @@
 #define RCLCPP_NODE_HPP_
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -15,6 +16,7 @@
 #include <zephyr/sys/printk.h>
 
 #include "rclcpp/detail/node_parameters.hpp"
+#include "rclcpp/callback_group.hpp"
 #include "rclcpp/client.hpp"
 #include "rclcpp/logging.hpp"
 #include "rclcpp/parameter.hpp"
@@ -55,6 +57,15 @@ public:
 		return std::make_shared<Node>(node_name);
 	}
 
+	/*
+	 * MultiThreadedExecutor で同時に動かしてよい範囲を決めるグループを作る。
+	 * create_subscription / create_wall_timer などに渡す。渡さなければ、ノードの既定のグループに入る。
+	 */
+	CallbackGroup::SharedPtr create_callback_group(CallbackGroupType type)
+	{
+		return std::make_shared<CallbackGroup>(type);
+	}
+
 	const char *get_name() const { return name_.c_str(); }
 
 	/* rclcpp では別々の interface を返す。mros-z では、どれもノード自身 */
@@ -81,14 +92,15 @@ public:
 	 */
 	template <typename MessageT, typename CallbackT>
 	typename Subscription<MessageT>::SharedPtr
-	create_subscription(const std::string &topic, const QoS &qos, CallbackT &&callback)
+	create_subscription(const std::string &topic, const QoS &qos, CallbackT &&callback,
+			    const SubscriptionOptions &options = SubscriptionOptions())
 	{
 		auto sub = Subscription<MessageT>::create(
 			topic, qos.depth(),
 			detail::wrap_callback<MessageT>(std::forward<CallbackT>(callback)));
 
 		if (sub) {
-			subscriptions_.push_back(sub);
+			subscriptions_.push_back({sub, group_or_default(options.callback_group)});
 		}
 		return sub;
 	}
@@ -99,9 +111,12 @@ public:
 	 * response に値を入れて戻ると、そのまま返信される。QoS は rmw_zenoh の既定値で固定。
 	 */
 	template <typename ServiceT, typename CallbackT>
-	typename Service<ServiceT>::SharedPtr create_service(const std::string &service_name,
-							     CallbackT &&callback)
+	typename Service<ServiceT>::SharedPtr
+	create_service(const std::string &service_name, CallbackT &&callback,
+		       const QoS &qos = ServicesQoS(), CallbackGroup::SharedPtr group = nullptr)
 	{
+		(void)qos;
+
 		using Req = typename Service<ServiceT>::Request;
 		using Res = typename Service<ServiceT>::Response;
 
@@ -113,19 +128,23 @@ public:
 		auto svc = Service<ServiceT>::create(service_name, std::forward<CallbackT>(callback));
 
 		if (svc) {
-			services_.push_back(svc);
+			add_waitable(svc, std::move(group));
 		}
 		return svc;
 	}
 
 	/* Service を呼び出す Client。使い方は rclcpp/client.hpp を参照 */
 	template <typename ServiceT>
-	typename Client<ServiceT>::SharedPtr create_client(const std::string &service_name)
+	typename Client<ServiceT>::SharedPtr
+	create_client(const std::string &service_name, const QoS &qos = ServicesQoS(),
+		      CallbackGroup::SharedPtr group = nullptr)
 	{
+		(void)qos;
+
 		auto client = Client<ServiceT>::create(service_name);
 
 		if (client) {
-			add_waitable(client);
+			add_waitable(client, std::move(group));
 		}
 		return client;
 	}
@@ -258,7 +277,8 @@ public:
 	 */
 	template <typename DurationRepT, typename DurationT, typename CallbackT>
 	TimerBase::SharedPtr create_wall_timer(std::chrono::duration<DurationRepT, DurationT> period,
-					       CallbackT callback)
+					       CallbackT callback,
+					       CallbackGroup::SharedPtr group = nullptr)
 	{
 		auto period_ms =
 			std::chrono::duration_cast<std::chrono::milliseconds>(period).count();
@@ -266,46 +286,70 @@ public:
 							 k_uptime_get(),
 							 std::function<void()>(std::move(callback)));
 
-		timers_.push_back(timer);
+		timers_.push_back({timer, group_or_default(std::move(group))});
 		return timer;
 	}
 
 	/* spin で execute_pending() を呼ぶ対象を足す（rclcpp_action の Server が使う、#17） */
-	void add_waitable(std::shared_ptr<ServiceBase> waitable)
+	void add_waitable(std::shared_ptr<ServiceBase> waitable,
+			  CallbackGroup::SharedPtr group = nullptr)
 	{
-		services_.push_back(std::move(waitable));
+		services_.push_back({std::move(waitable), group_or_default(std::move(group))});
 	}
 
-	/* 溜まっているメッセージと、期限の来たタイマのコールバックを呼ぶ（spin_some の本体） */
+	/*
+	 * 溜まっているメッセージと、期限の来たタイマのコールバックを呼ぶ（spin_some の本体）。
+	 * 複数のスレッドから同時に呼んでよい。ほかのスレッドが実行中の MutuallyExclusive の
+	 * グループは飛ばす（終わったときに Executor が起こされて、もう一度ここに来る）。
+	 * コールバックの中で create_* されても壊れないように、添字で回して、要素をコピーして使う。
+	 */
 	void execute_pending()
 	{
-		for (auto &sub : subscriptions_) {
-			sub->execute_pending();
+		for (std::size_t i = 0; i < subscriptions_.size(); i++) {
+			auto entry = subscriptions_[i];
+
+			if (entry.group->enter()) {
+				entry.item->execute_pending();
+				entry.group->leave();
+			}
 		}
-		for (auto &svc : services_) {
-			svc->execute_pending();
+		for (std::size_t i = 0; i < services_.size(); i++) {
+			auto entry = services_[i];
+
+			if (entry.group->enter()) {
+				entry.item->execute_pending();
+				entry.group->leave();
+			}
 		}
-		if (parameters_) {
+		if (parameters_ && default_group_->enter()) {
 			parameters_->execute_pending();
+			default_group_->leave();
 		}
+		for (std::size_t i = 0; i < timers_.size(); i++) {
+			auto entry = timers_[i];
 
-		int64_t now = k_uptime_get();
-
-		for (auto &timer : timers_) {
-			timer->execute_if_due(now);
+			if (entry.group->enter()) {
+				entry.item->execute_if_due(k_uptime_get());
+				entry.group->leave();
+			}
 		}
 	}
 
-	/* 次のタイマの期限までの ms。max_ms が上限（タイマがなければ max_ms） */
+	/*
+	 * 次のタイマの期限までの ms。max_ms が上限（タイマがなければ max_ms）。
+	 * ほかのスレッドが実行中のグループのタイマは数えない（期限が過ぎていても実行できず、
+	 * 待ち時間 0 で空回りするため。グループが空いたときに起こされる）。
+	 */
 	int64_t wait_time_ms(int64_t max_ms) const
 	{
 		int64_t now = k_uptime_get();
 		int64_t wait = max_ms;
 
-		for (const auto &timer : timers_) {
-			int64_t t = timer->time_until_next_ms(now);
+		for (std::size_t i = 0; i < timers_.size(); i++) {
+			const auto entry = timers_[i];
+			int64_t t = entry.item->time_until_next_ms(now);
 
-			if (t >= 0 && t < wait) {
+			if (t >= 0 && t < wait && entry.group->available()) {
 				wait = t;
 			}
 		}
@@ -313,6 +357,18 @@ public:
 	}
 
 private:
+	/* コールバックを持つものと、その CallbackGroup */
+	template <typename T>
+	struct Entry {
+		std::shared_ptr<T> item;
+		CallbackGroup::SharedPtr group;
+	};
+
+	CallbackGroup::SharedPtr group_or_default(CallbackGroup::SharedPtr group) const
+	{
+		return group ? std::move(group) : default_group_;
+	}
+
 	/* 最初に使ったときに作る */
 	detail::NodeParameters &parameters()
 	{
@@ -329,9 +385,11 @@ private:
 	std::string name_;
 	std::shared_ptr<detail::ParametersInterface> parameters_;
 	detail::NodeParameters *parameters_impl_ = nullptr;
-	std::vector<std::shared_ptr<SubscriptionBase>> subscriptions_;
-	std::vector<std::shared_ptr<ServiceBase>> services_;
-	std::vector<TimerBase::SharedPtr> timers_;
+	CallbackGroup::SharedPtr default_group_ =
+		std::make_shared<CallbackGroup>(CallbackGroupType::MutuallyExclusive);
+	std::vector<Entry<SubscriptionBase>> subscriptions_;
+	std::vector<Entry<ServiceBase>> services_;
+	std::vector<Entry<TimerBase>> timers_;
 };
 
 } // namespace rclcpp

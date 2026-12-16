@@ -1,7 +1,8 @@
 /*
  * mros-z public API (#5: String の Topic、#msg-types: 任意の型の Topic、#11: Service Server と Client)
  *
- * スレッドセーフではない。mros_z_init と create_* は 1 つのスレッドから順に呼ぶこと。
+ * mros_z_init と create_* はスレッドセーフではない。1 つのスレッドから順に呼ぶこと。
+ * publish は、複数のスレッドから呼んでよい。
  */
 #ifndef MROS_Z_MROS_Z_H_
 #define MROS_Z_MROS_Z_H_

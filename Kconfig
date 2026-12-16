@@ -118,21 +118,26 @@ config MROS_Z_MAX_PENDING_CALLS
 	range 1 32
 
 config MROS_Z_THREADS
-	bool "std::thread for unmodified ROS 2 samples"
+	bool "Worker threads for MultiThreadedExecutor and std::thread"
 	depends on CPP && !SMP
 	help
-	  The Zephyr SDK toolchain has no std::thread. This provides one that runs
-	  on a small fixed pool of threads. It requires CONFIG_TIMESLICING=n.
+	  A small fixed pool of threads, used by
+	  rclcpp::executors::MultiThreadedExecutor and by a std::thread for
+	  unmodified ROS 2 samples (the Zephyr SDK toolchain has none).
+	  It requires CONFIG_TIMESLICING=n.
 
 if MROS_Z_THREADS
 
 config MROS_Z_MAX_THREADS
-	int "Number of threads for std::thread"
+	int "Number of worker threads"
 	default 2
-	range 1 8
+	range 1 7
+	help
+	  MultiThreadedExecutor uses these and the thread that calls spin().
+	  While it spins, the workers it uses are not available to std::thread.
 
 config MROS_Z_THREAD_STACK_SIZE
-	int "Stack size of each std::thread"
+	int "Stack size of each worker thread"
 	default 8192
 
 endif # MROS_Z_THREADS
