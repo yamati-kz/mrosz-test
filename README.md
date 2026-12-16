@@ -762,9 +762,10 @@ ros2 topic echo /parameter_events
 | `ros2 param set /mros_z_node count hello`（型違い） | 失敗: `Wrong parameter type, parameter {count} is of type {integer}, setting it to type {string} is not allowed.` |
 | `ros2 param describe /mros_z_node count` | 型、説明（`0 to 100`）、範囲（最小 0、最大 100、ステップ 1）が出る |
 | `set` を繰り返す（30 回、300 回） | 成功する `set` は、すべて反映された（ハンドラ入りのビルド） |
+| `ros2 param dump /mros_z_node` | 4 つのパラメータの値が出る。`set` したあとは、変更後の値が出る（2026-12-16） |
+| `ros2 param set /mros_z_node enabled false` / `true`（bool） | 成功。`get` に反映される（2026-12-16） |
+| `ros2 param set /mros_z_node gain 1.25`、`gain -- -0.1`（double） | 成功。`get` に反映される（2026-12-16） |
 | 範囲外の `set` を 22 回連続 | すべて拒否された。ボードは動き続けた |
-
-未確認: `ros2 param dump`、`ros2 param set` の `enabled`（bool）と `gain`（double）。
 
 `/parameter_events` に `/mros_z_node` からの通知が出ることは、2026-12-16 に確認した（`ros2 topic echo` で、`set` 50 回分の通知を受信）。
 
@@ -795,7 +796,8 @@ zenoh-pico 1.8.0 を使っていたとき、パラメータの `set` のあと�
 
 - `set` を長時間くり返す連続運転（1 回の起動で送った `set` は 10 回まで）
 - 起動から数回 `set` を通し、時間をおいてからの `set`（過去に 1 回、`set` を 6 回通したあと、63 秒の時点で落ちた）
-- `my_parameter` 以外の `set`、範囲外の `set`、`ros2 param dump`（過去に出力が止まった回の操作）
+- `my_parameter` 以外の `set`、`ros2 param dump`（過去に出力が止まった回の操作）のくり返し。2026-12-16 にハンドラ入りのビルドで、`dump` 2 回と、`enabled`、`gain` の成功する `set` 5 回を試し、`abort()` も停止もなかった
+- 範囲外の `set`
 
 調べるための道具として、`workspace/parameter_cpp` に次を入れてある。
 
