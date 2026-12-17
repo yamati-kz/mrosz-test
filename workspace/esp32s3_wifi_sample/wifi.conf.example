@@ -1,0 +1,9 @@
+# Wi-Fi の設定の見本。このファイルには、本物の SSID とパスワードを書かない。
+#   mkdir -p ~/.config/mros-z
+#   cp wifi.conf.example ~/.config/mros-z/wifi.conf && chmod 600 ~/.config/mros-z/wifi.conf
+# コピーした方を書き換えて、ビルドで -DEXTRA_CONF_FILE=$HOME/.config/mros-z/wifi.conf を指定する。
+# 値の中の " と \ は、前に \ を付ける。
+CONFIG_WIFI_CREDENTIALS_STATIC_SSID="your-ssid"
+CONFIG_WIFI_CREDENTIALS_STATIC_PASSWORD="your-password"
+# 既定は WPA2-PSK。パスワードなしの AP なら、次の行を有効にする
+# CONFIG_WIFI_CREDENTIALS_STATIC_TYPE_OPEN=y

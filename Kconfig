@@ -59,6 +59,22 @@ config MROS_Z_NETWORK_TIMEOUT_SEC
 	int "Timeout for the IPv4 address (seconds)"
 	default 60
 
+config MROS_Z_WIFI
+	bool "Connect to a Wi-Fi access point before waiting for the address"
+	depends on WIFI
+	select NET_L2_WIFI_MGMT
+	select WIFI_CREDENTIALS
+	select WIFI_CREDENTIALS_STATIC
+	select WIFI_CREDENTIALS_CONNECT_STORED
+	imply ESP32_WIFI_STA_RECONNECT
+	help
+	  mros_z_platform_network_connect() (also called by mros_z_init() with
+	  MROS_Z_WAIT_NETWORK) connects to the access point first. The SSID and
+	  the password are CONFIG_WIFI_CREDENTIALS_STATIC_SSID and
+	  CONFIG_WIFI_CREDENTIALS_STATIC_PASSWORD. Keep them in a file outside
+	  the repository and pass it with -DEXTRA_CONF_FILE=<file>. They remain
+	  in plain text in the build directory and in the firmware.
+
 config MROS_Z_ZENOH_LEASE_MS
 	int "zenoh-pico transport lease (milliseconds)"
 	default 60000

@@ -25,6 +25,7 @@ mros-z に残っている課題の一覧（2026-12-17 時点）。README、NOTES
 | Action Client | 何分もかかる Goal（確認は約 14 秒まで）。結果待ちの時間切れを既定の 10 秒にした場合の失敗（#29） |
 | 大きなメッセージ | 大きい画像（`Image` の確認は 768 バイトまで。`String` は 4343 バイトまで） |
 | メッセージ生成 | 上限つきの `string<=N`、`T[<=N]` を含む型の型ハッシュ（`--verify-ros` で確かめる） |
+| ESP32-S3（`workspace/esp32s3_wifi_sample`） | 受信中に AP やルータが切れたあとの復帰、長時間の動作、publish などほかの機能、PSRAM の有無。Zenoh のセッションの開き直し（Zephyr の pthread は、静的なスタックを解放しようとするように読める。5 回の開き直しでは異常なし） |
 | ルータの構成 | `rmw_zenohd` の設定を変えた場合の動作 |
 
 ## 3. まだ対応していない機能
@@ -41,7 +42,7 @@ mros-z に残っている課題の一覧（2026-12-17 時点）。README、NOTES
 
 ## 4. 移植と最適化
 
-- ESP32、Raspberry Pi Pico などの他のボードへの対応（確認済みは NUCLEO-H743ZI2 だけ）。mros2-esp32 の `m5stack_sample` も、このときに扱う
+- ESP32、Raspberry Pi Pico などの他のボードへの対応（確認済みは NUCLEO-H743ZI2 と、ESP32-S3-DevKitC-1 での String の受信）。mros2-esp32 の `m5stack_sample` も、このときに扱う
 - ROM / RAM の使用量の削減（libc のヒープ 64 KB の調整を含む）
 
 ## 5. 方針を決める必要があるもの

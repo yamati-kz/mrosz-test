@@ -11,9 +11,11 @@ extern "C" {
 /**
  * @brief IPv4 アドレスが付くまで待つ（必要なら DHCPv4 を開始する）
  *
+ * CONFIG_MROS_Z_WIFI=y なら、先に Wi-Fi の AP へ接続する。
  * すでにアドレスがあれば、すぐ戻る。待つ時間は CONFIG_MROS_Z_NETWORK_TIMEOUT_SEC。
  *
- * @return 0 なら成功、-ENODEV はネットワーク I/F なし、-ETIMEDOUT は時間切れ
+ * @return 0 なら成功、-ENODEV はネットワーク I/F なし、-ETIMEDOUT は時間切れ、
+ *         それ以外の負の値は Wi-Fi の接続要求の失敗
  */
 int mros_z_platform_network_connect(void);
 

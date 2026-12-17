@@ -1,4 +1,6 @@
 build/
+# Wi-Fi の SSID とパスワード（見本の wifi.conf.example だけをコミットする）
+wifi.conf
 *.swp
 __pycache__/
 *.pyc

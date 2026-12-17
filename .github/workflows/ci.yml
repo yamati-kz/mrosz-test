@@ -2,7 +2,8 @@ name: CI
 
 # ビルドチェックのための CI（#8）
 #   host-test    : PC 上のテスト（Zephyr 不要）と、生成ヘッダが最新かの確認
-#   zephyr-build : 全サンプルを nucleo_h743zi 向けにビルドできるか確認する（実機は使わない）
+#   zephyr-build : 全サンプルを nucleo_h743zi 向け（esp32s3_wifi_sample だけは ESP32-S3 向け）に
+#                  ビルドできるか確認する（実機は使わない）
 
 on:
   push:
@@ -62,6 +63,13 @@ jobs:
           # C の API（mros_z.h）のビルド確認
           - sample: c_api
             dir: tests/zephyr
+          # ESP32-S3 + Wi-Fi。SSID は見本のダミー値。Espressif の Wi-Fi の blob は取得しない
+          # （BUILD_ONLY_NO_BLOBS。コンパイルの確認だけで、できたファームは動かない）
+          - sample: esp32s3_wifi_sample
+            board: esp32s3_devkitc/esp32s3/procpu
+            toolchain: xtensa-espressif_esp32s3_zephyr-elf
+            # EXTRA_CONF_FILE の相対パスは、サンプルのディレクトリが基準
+            args: -DEXTRA_CONF_FILE=wifi.conf.example -DCONFIG_BUILD_ONLY_NO_BLOBS=y
     steps:
       # west.yml の self.path が mros-z なので、この名前のディレクトリへ取得する
       - name: Checkout mros-z
@@ -87,11 +95,11 @@ jobs:
         uses: zephyrproject-rtos/action-zephyr-setup@v1
         with:
           app-path: mros-z
-          toolchains: arm-zephyr-eabi
+          toolchains: ${{ matrix.toolchain || 'arm-zephyr-eabi' }}
           sdk-version: 1.0.1
 
-      - name: Build ${{ matrix.sample }} (nucleo_h743zi)
+      - name: Build ${{ matrix.sample }} (${{ matrix.board || 'nucleo_h743zi' }})
         run: |
-          west build -b nucleo_h743zi -p always \
+          west build -b ${{ matrix.board || 'nucleo_h743zi' }} -p always \
             mros-z/${{ matrix.dir || 'workspace' }}/${{ matrix.sample }} -- \
-            -DROS2_EXAMPLES_DIR=${{ github.workspace }}/ros2_examples
+            -DROS2_EXAMPLES_DIR=${{ github.workspace }}/ros2_examples ${{ matrix.args }}
