@@ -41,7 +41,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 | `mturtle_teleop_joy` | - | 作業中（`feature/mturtle-teleop-joy`。main には未収録）。[TODO.md](TODO.md) を参照 |
 | `pub_camera_image` | - | 未対応。今後実機確認を行う |
 
-mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`multi_threaded_executor`、`qos`、`echoreply_wstring`、`esp32s3_wifi_sample`（ESP32-S3 用、実機未確認）、`cpp_check`、`ros2_*`。
+mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`multi_threaded_executor`、`qos`、`echoreply_wstring`、`esp32s3_wifi_sample`（ESP32-S3 用、実機確認済み）、`cpp_check`、`ros2_*`。
 
 ### 確認した環境
 
@@ -454,9 +454,7 @@ ros2 topic pub -r 1 /to_stm std_msgs/msg/String "{data: 'hello'}"
 
 ## esp32s3_wifi_sample（ESP32-S3 + Wi-Fi）
 
-> **実機では未確認。** ビルドできることだけを確認した（2026-12-17）。
-
-ESP32-S3-DevKitC-1 を Wi-Fi でつなぎ、`/chatter` の `std_msgs/msg/String` を受信する。NUCLEO-H743ZI2 の `pub_string` を、同じ Zenoh ルータ経由で受けることを目標にしている。
+ESP32-S3-DevKitC-1 を Wi-Fi でつなぎ、`/chatter` の `std_msgs/msg/String` を受信する。NUCLEO-H743ZI2 の `pub_string` を、同じ Zenoh ルータ経由で受けられる。
 
 ```
 [NUCLEO-H743ZI2 pub_string] --Ethernet--> [zenoh ルータ] --Wi-Fi の AP--> [ESP32-S3 esp32s3_wifi_sample]
@@ -476,7 +474,7 @@ nano ~/.config/mros-z/wifi.conf
 ```
 
 - SSID とパスワードは、ビルドディレクトリ（`.config` など）とファームウェアに平文で残る。配布しない
-- AP は 2.4 GHz と WPA2-PSK に対応していること（ESP32-S3 は 5 GHz に対応していない）
+- AP は 2.4 GHz と WPA2-PSK に対応していること（ESP32-S3 は 5 GHz に対応していない）。帯域ごとに SSID が分かれているルータでは、2.4 GHz 側の SSID を書く
 - Zephyr SDK に、ESP32-S3 用のツールチェーン（`xtensa-espressif_esp32s3_zephyr-elf`）が要る
 
 ### ビルド、書き込み、ログ
@@ -491,13 +489,33 @@ picocom -q -b 115200 /dev/ttyUSB0
 
 - 「UART」側の USB 端子を使う。`/dev/ttyUSB0` は例で、実際の名前は `ls /dev/serial/by-id` で調べる。ほかのボードもつながっているときは、必ず `--esp-device` を付ける
 - `tools/hw_test.sh` は、ESP32-S3 には対応していない（書き込みが OpenOCD に固定）
-- 受信できれば、`I heard: 'Hello mros-z (C++): N'` が出る見込み
+- 受信できれば、`I heard: 'Hello mros-z (C++): N'` が出る
+
+### 実機確認の結果（2026-12-17）
+
+ESP32-S3-DevKitC-1 v1.0（チップのリビジョン v0.1、フラッシュ 16 MB）と NUCLEO-H743ZI2 を、orin の Zenoh ルータにつないだ。
+
+| 確認したこと | 結果 |
+|---|---|
+| H743 の `pub_string` → ESP32-S3（5 分） | 300 件中 300 件を受信。抜け、重複、順序の乱れなし |
+| orin の `ros2 topic pub`（2 Hz、25 秒） → ESP32-S3 | 47 件を受信（送信数は数えていない） |
+| `ros2 node list` | `/esp32s3_node` と `/mros_z_node` が見える |
+| リセットのくり返し（10 回） | 10 回とも接続。リセットから受信開始まで 4〜10 秒 |
+| AP が見つからないとき | 約 2.4 秒ごとにやり直し、60 秒でエラーを出して終わる（リセットするまで接続しない） |
+| メモリ（試験用のビルドで測定） | カーネルのヒープは最大 46,632 バイト（120,000 バイト中）、libc のヒープは最大 928 バイト |
+
+確認していないこと: 受信中に AP やルータが切れたあとの復帰、長時間の連続動作、PSRAM の有無と利用、ESP32-S3 からの publish。
+
+**うまくいかないとき**
+
+- `Wi-Fi connection failed or lost` をくり返す: SSID の間違いか、5 GHz 側の SSID を書いていることが多い。`CONFIG_WIFI_LOG_LEVEL_DBG=y` を足すと理由が出る（201 は AP が見つからない）。このログはドライバのもので、パスワードは出ない。`CONFIG_NET_L2_WIFI_MGMT_LOG_LEVEL_DBG` は**パスワードがログに出る**ので使わない
+- 起動時の `<err> os: tid ... is in use!`: 動作に影響はない。Wi-Fi ドライバが動的スレッドの機能を有効にするため、zenoh-pico がスレッドを作るときに毎回 1 行出る（使用中のスタックは解放しない、という表示）
 
 ### 設定
 
-- `CONFIG_MROS_Z_WIFI=y` にすると、`mros_z_platform_network_connect()` が先に AP へ接続する。切れたときは、ドライバが自動でつなぎ直す設定にした（実機未確認）
-- メモリは、内蔵 RAM だけで動くよう H743 のサンプルより減らした。静的な使用量は 335,416 バイト（DRAM 399,108 バイトの 84%）。実行時に足りるかは未確認
-- フラッシュは 8 MB、PSRAM は使わない、と仮置きしている（モジュールの型番が未確認）。違う場合は、`west build` に `-S espressif-flash-16M`、`-S espressif-psram-8M` などを付ける
+- `CONFIG_MROS_Z_WIFI=y` にすると、`mros_z_platform_network_connect()` が先に AP へ接続する。切れたときは、ドライバが自動でつなぎ直す設定にした（受信中に切れた場合の復帰は未確認）
+- メモリは、内蔵 RAM だけで動くよう H743 のサンプルより減らした。静的な使用量は 335,416 バイト（DRAM 399,108 バイトの 84%、ヒープ 120,000 バイトを含む）
+- フラッシュは 8 MB、PSRAM は使わない設定で、16 MB のボードでもそのまま動いた。容量を合わせるときは、`west build` に `-S espressif-flash-16M` などを付ける（未確認）
 
 ## mturtle_teleop（mros2-mbed と同じサンプル）
 
