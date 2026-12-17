@@ -498,13 +498,31 @@ ESP32-S3-DevKitC-1 v1.0（チップのリビジョン v0.1、フラッシュ 16 
 | 確認したこと | 結果 |
 |---|---|
 | H743 の `pub_string` → ESP32-S3（5 分） | 300 件中 300 件を受信。抜け、重複、順序の乱れなし |
+| ESP32-S3 の `pub_string` → H743 の `sub_string`（5 分） | 296 件中 296 件を受信（番号 1〜296）。抜け、重複、順序の乱れなし |
+| ESP32-S3 の `pub_string` → orin の `ros2 topic echo`（同時に受信） | 同じく 296 件中 296 件 |
 | orin の `ros2 topic pub`（2 Hz、25 秒） → ESP32-S3 | 47 件を受信（送信数は数えていない） |
 | `ros2 node list` | `/esp32s3_node` と `/mros_z_node` が見える |
 | リセットのくり返し（10 回） | 10 回とも接続。リセットから受信開始まで 4〜10 秒 |
 | AP が見つからないとき | 約 2.4 秒ごとにやり直し、60 秒でエラーを出して終わる（リセットするまで接続しない） |
 | メモリ（試験用のビルドで測定） | カーネルのヒープは最大 46,632 バイト（120,000 バイト中）、libc のヒープは最大 928 バイト |
 
-確認していないこと: 受信中に AP やルータが切れたあとの復帰、長時間の連続動作、PSRAM の有無と利用、ESP32-S3 からの publish。
+確認していないこと: 受信中に AP やルータが切れたあとの復帰、長時間の連続動作、PSRAM の有無と利用、速い周期や大きなメッセージの publish、送信と受信の同時実行。
+
+### ESP32-S3 から publish する
+
+既存の `pub_string` を、コードを変えずに使える。このサンプルの `prj.conf` と `wifi.conf` を、ビルドのときに重ねる。
+
+```bash
+W=$PWD/mros-z/workspace
+west build -p -d build_esp32s3_pub -b esp32s3_devkitc/esp32s3/procpu $W/pub_string -- \
+  "-DEXTRA_CONF_FILE=$W/esp32s3_wifi_sample/prj.conf;$W/esp32s3_wifi_sample/boards/esp32s3_devkitc_esp32s3_procpu.conf;$HOME/.config/mros-z/wifi.conf" \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -d build_esp32s3_pub --esp-device /dev/ttyUSB0
+```
+
+- 起動直後に送った最初の 1 件（番号 0）は、H743 にも orin にも届かなかった。受け手とつながる前に送ったためとみられる
+- `node name 'mros_z_node' is ignored` の警告が出るのは、ノード名に `CONFIG_MROS_Z_NODE_NAME`（`esp32s3_node`）を使うため。動作に影響はない
+- ほかのサンプルは、ESP32-S3 では確認していない
 
 **うまくいかないとき**
 
