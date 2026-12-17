@@ -149,7 +149,20 @@ int mros_z_init(const char *locator)
 	z_owned_config_t config;
 
 	z_config_default(&config);
+#if defined(CONFIG_MROS_Z_MODE_PEER)
+	/* ルータなしで、ほかのボードからの接続を待つ。つなぐ側は client にする（peer は切断後に再接続しない） */
+	BUILD_ASSERT(sizeof(CONFIG_MROS_Z_LISTEN_LOCATOR) > 1,
+		     "CONFIG_MROS_Z_MODE_PEER needs CONFIG_MROS_Z_LISTEN_LOCATOR");
+	zp_config_insert(z_loan_mut(config), Z_CONFIG_MODE_KEY, "peer");
+	LOG_INF("listen: %s", CONFIG_MROS_Z_LISTEN_LOCATOR);
+	zp_config_insert(z_loan_mut(config), Z_CONFIG_LISTEN_KEY, CONFIG_MROS_Z_LISTEN_LOCATOR);
+#else
 	zp_config_insert(z_loan_mut(config), Z_CONFIG_MODE_KEY, "client");
+#endif
+#if CONFIG_MROS_Z_CONNECT_TIMEOUT_MS != 0
+	zp_config_insert(z_loan_mut(config), Z_CONFIG_CONNECT_TIMEOUT_KEY,
+			 STRINGIFY(CONFIG_MROS_Z_CONNECT_TIMEOUT_MS));
+#endif
 	if (locator[0] != '\0') {
 		LOG_INF("locator: %s", locator);
 		zp_config_insert(z_loan_mut(config), Z_CONFIG_CONNECT_KEY, locator);
@@ -160,6 +173,15 @@ int mros_z_init(const char *locator)
 		LOG_ERR("unable to open session");
 		return -EIO;
 	}
+
+#if defined(CONFIG_MROS_Z_RANDOM_ENTITY_ID)
+	/*
+	 * 公開 API が無いので、セッションの内部の値を直接変える（zenoh-pico 1.10.2）。
+	 * 番号が 1 から始まると、listen 側に残った前回のトークンと衝突し、再起動後につながらない。
+	 */
+	_Z_RC_IN_VAL(z_loan(g.session))->_entity_id = (z_random_u32() & 0x3fffffffU) | 0x10000U;
+	LOG_INF("first entity id: %u", _Z_RC_IN_VAL(z_loan(g.session))->_entity_id);
+#endif
 
 	zp_start_read_task(z_loan_mut(g.session), NULL);
 	zp_start_lease_task(z_loan_mut(g.session), NULL);
