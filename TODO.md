@@ -1,6 +1,6 @@
 # 今後の課題
 
-mros-z に残っている課題の一覧（2026-12-16 時点）。README、NOTES.md、Issue に分かれていたものを、ここに集めた。
+mros-z に残っている課題の一覧（2026-12-17 時点）。README、NOTES.md、Issue に分かれていたものを、ここに集めた。
 
 - 詳しい内容は、リンク先（Issue、README、NOTES.md）を正とする。ここには要点と、終わったと言える条件だけを書く
 - 終わった課題は、結果を README か NOTES.md に書いてから、この一覧から消す
@@ -51,8 +51,26 @@ mros-z に残っている課題の一覧（2026-12-16 時点）。README、NOTES
 | zenoh-nostd への移行（[#19](https://github.com/yamati-kz/mrosz-test/issues/19)） | 移行するか、その方法 |
 | 公式リポジトリへの Zephyr ライブラリとしての登録（[#15](https://github.com/yamati-kz/mrosz-test/issues/15)） | 登録先、時期、必要な準備 |
 | `install-zephyr-ubuntu.sh`（[#1](https://github.com/yamati-kz/mrosz-test/issues/1)） | スクリプトが添付されているだけなので、リポジトリに入れるか、閉じるか |
-| zenoh-pico 1.10.2 の `ze_declare_advanced_subscriber` のデッドロック（README の「QoS の指定」） | 本家に報告するか。mros-z では `subscriber_detection` を使わずに避けている |
+| zenoh-pico 1.10.2 の `ze_declare_advanced_subscriber` のデッドロック（README の「QoS の指定」） | 本家に報告するか（未投稿。英語の文案は作成済み）。mros-z では `subscriber_detection` を使わずに避けている。調べた結果は下の「デッドロックの調査結果」 |
 | zenoh-pico 1.8.0 の fork への修正の提案 | 提案文と patch は `patches/zenoh-pico-1.8.0/` にある（未提出）。提出するか |
+
+### デッドロックの調査結果（zenoh-pico 1.10.2、2026-12-17）
+
+`subscriber_detection = true` に戻した `workspace/qos` を使い、ROS 2 側の相手がいない状態で、実機のリセットをくり返した。
+
+| ビルド | 結果 |
+|---|---|
+| 1.10.2 のまま | 7 回の試験とも、3 回以内のリセットで停止 |
+| 1.10.2 のまま、`subscriber_detection = false`（今の mros-z の回避策） | 40 回とも停止なし |
+| 1.10.2 + 本家の PR #1199 | 40 回とも停止なし |
+| 1.10.2 + トークンの宣言中に購読者の mutex を持たない修正 | 40 回とも停止なし |
+
+- 修正を当てた 2 つは、`workspace/qos/host/check_qos.py` も 2 周ずつ合格した
+- 本家の PR #1199 は未マージ（2026-12-17 時点）。1.10.2 にはそのままでは当たらず、`src/session/liveliness.c` の 1 行を合わせた
+- 本家の `main`（2026-12-14 の 9a47465）でも、該当する 2 ファイルは 1.10.2 と同じ（コードを読んだだけで、動かしていない）
+- 確認していないこと: zenoh-pico 自体のテスト、セッションを閉じるときと購読をやめるときの動作、単独の再現プログラム
+- 文案、差分、ログは、リポジトリには入れていない（ビルド用 PC の `~/mros-z_ws/notes_logs/qos_20261216/`）
+- zenoh-pico を更新するときは、この問題が直っているかを確かめる。直っていれば、`src/mros_z.c` の回避策を外せる
 
 ## 6. 直さずに、使い方で避けているもの
 
