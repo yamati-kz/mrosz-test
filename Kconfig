@@ -30,13 +30,71 @@ menuconfig MROS_Z
 
 if MROS_Z
 
+choice MROS_Z_SESSION_MODE
+	prompt "Zenoh session mode"
+	default MROS_Z_MODE_CLIENT
+
+config MROS_Z_MODE_CLIENT
+	bool "client"
+	help
+	  Connect to MROS_Z_LOCATOR: a Zenoh router, or another board that
+	  listens (MROS_Z_MODE_PEER). The session reconnects after a loss.
+
+config MROS_Z_MODE_PEER
+	bool "peer"
+	help
+	  Listen on MROS_Z_LISTEN_LOCATOR, so that other nodes can connect
+	  to this board without a Zenoh router.
+
+	  Use this on the listening board only, and keep the connecting board
+	  in client mode: zenoh-pico 1.10.2 does not reconnect a locator that
+	  a peer connected to and lost.
+
+endchoice
+
 config MROS_Z_LOCATOR
-	string "Zenoh router locator"
+	string "Zenoh locator to connect to"
+	default "" if MROS_Z_MODE_PEER
 	default "tcp/192.168.11.2:7447"
 	help
-	  Locator of the zenohd router the node connects to (client mode).
-	  This is only a placeholder. Set it to the router on your network, e.g.
+	  Locator the node connects to: the zenohd router, or a board built
+	  with MROS_Z_MODE_PEER. The default is only a placeholder. Set it to
+	  the router on your network, e.g.
 	  west build ... -- -DCONFIG_MROS_Z_LOCATOR=\"tcp/<host-ip>:7447\"
+	  In peer mode it is optional and empty by default.
+
+config MROS_Z_LISTEN_LOCATOR
+	string "Zenoh locator to listen on"
+	depends on MROS_Z_MODE_PEER
+	default "tcp/0.0.0.0:7447"
+	help
+	  Locator on which the node accepts connections (one locator).
+
+config MROS_Z_CONNECT_TIMEOUT_MS
+	int "Timeout for the initial connection (milliseconds)"
+	default -1 if MROS_Z_MODE_PEER
+	default 0
+	range -1 2147483647
+	help
+	  How long mros_z_init() retries when MROS_Z_LOCATOR cannot be reached
+	  yet (for example, the listening board starts later).
+	  0: try once and fail. -1: retry without a limit.
+	  In peer mode with a listen locator, the retries run in the background.
+
+config MROS_Z_RANDOM_ENTITY_ID
+	bool "Start the Zenoh entity IDs at a random number"
+	help
+	  Enable this on a board that connects to another board built with
+	  MROS_Z_MODE_PEER. It is not needed with a Zenoh router.
+
+	  zenoh-pico 1.10.2 numbers the entities of each session from 1, and
+	  the listening side keeps the liveliness tokens of all its peers in
+	  one table indexed by that number, even after a peer is gone. A board
+	  that restarts (or a second board) then reuses a number with another
+	  key, and the listening side closes the connection every time.
+
+	  The tokens of a lost session still stay in the heap of the
+	  listening board (728 bytes per restart with one publisher).
 
 config MROS_Z_DOMAIN_ID
 	int "ROS domain ID"
@@ -77,6 +135,7 @@ config MROS_Z_WIFI
 
 config MROS_Z_ZENOH_LEASE_MS
 	int "zenoh-pico transport lease (milliseconds)"
+	default 10000 if MROS_Z_MODE_PEER
 	default 60000
 	range 1000 3600000
 	help
@@ -94,6 +153,12 @@ config MROS_Z_ZENOH_LEASE_MS
 	  responding: zenoh-pico checks once per lease period whether anything
 	  was received since the previous check, so it takes between one and
 	  two lease periods (60-120 s with the default).
+
+	  The default is 10000 in peer mode, because there is no router. The
+	  connecting board uses the smaller value too. After the other board
+	  restarts, zenoh-pico 1.10.2 keeps polling the old connection without
+	  a pause until the lease expires, and threads of a lower priority
+	  (such as the log output) do not run meanwhile.
 
 	  mros-z passes it to zenoh-pico as the default of
 	  CONFIG_ZENOH_PICO_TRANSPORT_LEASE. Set only this option; the build

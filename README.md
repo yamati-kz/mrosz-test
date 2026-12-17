@@ -535,6 +535,57 @@ west flash -d build_esp32s3_pub --esp-device /dev/ttyUSB0
 - メモリは、内蔵 RAM だけで動くよう H743 のサンプルより減らした。静的な使用量は 335,416 バイト（DRAM 399,108 バイトの 84%、ヒープ 120,000 バイトを含む）
 - フラッシュは 8 MB、PSRAM は使わない設定で、16 MB のボードでもそのまま動いた。容量を合わせるときは、`west build` に `-S espressif-flash-16M` などを付ける（未確認）
 
+## ルータなしでボード同士をつなぐ（peer、#12）
+
+片方のボードが TCP で待ち受け（listen）、もう片方が直接つなぐ。Zenoh ルータもマルチキャストも使わない。
+
+```
+[ESP32-S3 pub_string（client）] --Wi-Fi の AP / Ethernet--> [NUCLEO-H743ZI2 sub_string（peer、listen）]
+```
+
+```bash
+W=$PWD/mros-z/workspace
+# 待ち受ける側（H743）。tcp/0.0.0.0:7447 で listen する
+west build -p -d build_listen -b nucleo_h743zi $W/sub_string -- -DCONFIG_MROS_Z_MODE_PEER=y
+# つなぐ側（ESP32-S3）。locator は、ルータではなく相手のボード
+west build -p -d build_connect -b esp32s3_devkitc/esp32s3/procpu $W/pub_string -- \
+  "-DEXTRA_CONF_FILE=$W/esp32s3_wifi_sample/prj.conf;$W/esp32s3_wifi_sample/boards/esp32s3_devkitc_esp32s3_procpu.conf;$HOME/.config/mros-z/wifi.conf" \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<待ち受ける側の IP>:7447\" \
+  -DCONFIG_MROS_Z_CONNECT_TIMEOUT_MS=-1 -DCONFIG_MROS_Z_RANDOM_ENTITY_ID=y
+```
+
+| 設定 | 使う側 | 意味 |
+|---|---|---|
+| `CONFIG_MROS_Z_MODE_PEER` | 待ち受ける側 | peer にして listen する（既定は client） |
+| `CONFIG_MROS_Z_LISTEN_LOCATOR` | 待ち受ける側 | 待ち受ける locator（既定 `tcp/0.0.0.0:7447`） |
+| `CONFIG_MROS_Z_CONNECT_TIMEOUT_MS` | つなぐ側 | 相手がまだ起動していないときに待つ時間。`0` は 1 回で失敗（client の既定）、`-1` はつながるまで待つ |
+| `CONFIG_MROS_Z_RANDOM_ENTITY_ID` | つなぐ側 | 再起動のあとに、待ち受ける側から切断されるのを防ぐ（下の「制限」） |
+
+- つなぐ側は client のままにする。zenoh-pico 1.10.2 の peer は、切れた相手につなぎ直さない（PC で確認）
+- 待ち受ける側の `CONFIG_MROS_Z_ZENOH_LEASE_MS` は、既定が 10000 になる。接続のときに小さいほうへ揃うので、つなぐ側は変えなくてよい
+- 既定（client）のままなら、動作は変わらない（`pub_string`、`sub_string`、`service_add_two_ints`、`qos` の H743 のファームが、変更前と同一）
+
+### 実機での確認（2026-12-18、NUCLEO-H743ZI2 と ESP32-S3-DevKitC-1、String を 1 秒に 1 通）
+
+どちらのファームにも、ルータの IP は含まれない。ルータ自体は、同じネットワークで動いたまま。H743 のログは即時出力（`CONFIG_LOG_MODE_IMMEDIATE=y`）にして数えた。
+
+| 確認したこと | ESP32-S3 → H743 | H743 → ESP32-S3 |
+|---|---|---|
+| 5 分間の番号の連続 | 309 通、欠落 0 | 312 通、欠落 0 |
+| 30 分の連続運転 | 1826 通、欠落 0、切断と再接続 0 回 | 1833 通、欠落 0、切断と再接続 0 回 |
+| H743 をリセット | 3/3 復帰（8〜10 秒） | 3/3 復帰（8〜10 秒） |
+| ESP32-S3 をリセット | 62/62 復帰（5〜15 秒） | 12/12 復帰（6〜14 秒） |
+| H743 を 30 秒遅れて起動 | つながった（2/2） | つながった（2/2） |
+
+リセットから復帰までに送られた分は届かない。復帰後の番号に欠落はない。
+
+### 制限（zenoh-pico 1.10.2）
+
+- 待ち受ける側は、相手の liveliness トークンを、全接続で共通の番号の表に入れ、切断しても消さない（`src/session/liveliness.c`）。番号は起動のたびに 1 から始まるので、`CONFIG_MROS_Z_RANDOM_ENTITY_ID` が無いと、再起動した相手を `Duplicate token id` として毎回切断する
+- 消えないトークンのため、**つなぐ側が再起動するたびに、待ち受ける側のヒープが 728 バイトずつ減る**（publisher 1 つの ESP32-S3 を 50 回リセットして、12,800 → 49,200 バイト）。待ち受ける側（H743、`CONFIG_HEAP_MEM_POOL_SIZE=150000`）で使える総量は、実機で読むと 149,572 バイトだった。計算上は (149,572 − 12,800 − 一時的な増加 約 2,000) ÷ 728 で、約 185 回で使い切る（使い切るまでの試験はしていない）。待ち受ける側を再起動すると戻る。リセットが無ければ、30 分間増えなかった
+- つなぐ側が再起動すると、待ち受ける側は、古い接続が lease で片付くまで（10 秒前後）CPU を使い続け、優先度の低いスレッド（ログの出力など）が動かない。`CONFIG_ZENOH_PICO_RUNTIME_IDLE_READ_TASK_SLEEP` では直らなかった
+- 確認していないこと: ルータを止めた状態、3 台以上の接続、Service / Action / Parameter、分割が要る大きなメッセージ、30 分を超える連続運転、`ros2` コマンドや ROS 2 のノードとの直接の接続、Wi-Fi の AP の切断、マルチキャストとスカウティング
+
 ## mturtle_teleop（mros2-mbed と同じサンプル）
 
 マイコンのシリアルコンソールから 1 文字ずつ読み、`/turtle1/cmd_vel` へ `geometry_msgs/msg/Twist` を publish する。キー配置は `teleop_twist_keyboard` と同じ（初期値は speed 0.5、turn 1.0）。
