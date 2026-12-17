@@ -17,13 +17,13 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 
 | 区分 | 内容 |
 |---|---|
-| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 27 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
+| 構造 | `platform/`（ネットワーク接続）、`workspace/`（サンプル 28 本）、`LICENSE`（Apache-2.0）を、mros2 系に合わせて整備 |
 | Topic | `String`、`Float32`、`UInt16`、`Twist`、`Pose`、`Image`、`Imu` など（`.msg` から生成） |
 | QoS | Topic の reliability、durability（`transient_local`）、depth |
 | Service / Action | Service（Server / Client）、Action（Server / Client）。公式サンプルを無修正でビルド（`ros2_talker`、`ros2_listener`、`ros2_action_server` ほか） |
 | Parameter | `declare_parameter` などの API と、`ros2 param` からの操作（既知の問題は [#26](https://github.com/yamati-kz/mrosz-test/issues/26)） |
 | 実行 | Timer、`SingleThreadedExecutor`、`MultiThreadedExecutor`（`CallbackGroup`）、`spin` |
-| CI | ホストテストと、全サンプルの `nucleo_h743zi` 向けビルド |
+| CI | ホストテストと、全サンプルの `nucleo_h743zi` 向けビルド（`esp32s3_wifi_sample` だけは ESP32-S3 向け） |
 
 ### mros2-mbed のサンプルとの対応
 
@@ -41,7 +41,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 | `mturtle_teleop_joy` | - | 作業中（`feature/mturtle-teleop-joy`。main には未収録）。[TODO.md](TODO.md) を参照 |
 | `pub_camera_image` | - | 未対応。今後実機確認を行う |
 
-mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`multi_threaded_executor`、`qos`、`echoreply_wstring`、`cpp_check`、`ros2_*`。
+mros2-esp32 だけにあるサンプルは `m5stack_sample`（M5Stack 向け）で、ESP32 対応のときに扱う。mros-z だけのサンプルは、`pub_string` / `sub_string`、`pub_imu` / `sub_imu`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`executor`、`multi_threaded_executor`、`qos`、`echoreply_wstring`、`esp32s3_wifi_sample`（ESP32-S3 用、実機未確認）、`cpp_check`、`ros2_*`。
 
 ### 確認した環境
 
@@ -73,7 +73,7 @@ mros-z/
 ├── Kconfig              # CONFIG_MROS_Z, CONFIG_MROS_Z_LOCATOR など
 ├── west.yml             # Zephyr と zenoh-pico を外から参照（含めない）
 ├── zephyr/module.yml    # Zephyr モジュールとして登録するための定義
-├── platform/            # 環境に依存する処理（ネットワーク接続）
+├── platform/            # 環境に依存する処理（ネットワーク接続。wifi/ は Wi-Fi への接続）
 ├── include/             # 公開ヘッダ（mros_z の C API、rclcpp 互換、メッセージ型）
 ├── src/                 # mros-z 本体
 ├── msgs/ srvs/ actions/ # ヘッダの生成元（tools/mros_z_gen.py）
@@ -120,7 +120,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` の全サンプル 27 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` のサンプル 27 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けに、`esp32s3_wifi_sample` を ESP32-S3 向け（Wi-Fi の blob なし、コンパイルの確認だけ）にビルド（Zephyr 4.4.0 / SDK 1.0.1）。`ros2_talker` / `ros2_listener` は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -451,6 +451,53 @@ ros2 topic pub -r 1 /to_stm std_msgs/msg/String "{data: 'hello'}"
 ```
 
 マイコンに `subscribed msg: 'hello'` と `publishing msg: 'hello'` が出て、端末 1 に `data: hello` が届けば合格。
+
+## esp32s3_wifi_sample（ESP32-S3 + Wi-Fi）
+
+> **実機では未確認。** ビルドできることだけを確認した（2026-12-17）。
+
+ESP32-S3-DevKitC-1 を Wi-Fi でつなぎ、`/chatter` の `std_msgs/msg/String` を受信する。NUCLEO-H743ZI2 の `pub_string` を、同じ Zenoh ルータ経由で受けることを目標にしている。
+
+```
+[NUCLEO-H743ZI2 pub_string] --Ethernet--> [zenoh ルータ] --Wi-Fi の AP--> [ESP32-S3 esp32s3_wifi_sample]
+```
+
+### 準備
+
+```bash
+# 1. Wi-Fi に要る Espressif のバイナリ（blob）を取得する（最初の 1 回だけ。リポジトリには入らない）
+west blobs fetch hal_espressif
+
+# 2. SSID とパスワードを、リポジトリの外に置く
+mkdir -p ~/.config/mros-z
+cp mros-z/workspace/esp32s3_wifi_sample/wifi.conf.example ~/.config/mros-z/wifi.conf
+chmod 600 ~/.config/mros-z/wifi.conf
+nano ~/.config/mros-z/wifi.conf
+```
+
+- SSID とパスワードは、ビルドディレクトリ（`.config` など）とファームウェアに平文で残る。配布しない
+- AP は 2.4 GHz と WPA2-PSK に対応していること（ESP32-S3 は 5 GHz に対応していない）
+- Zephyr SDK に、ESP32-S3 用のツールチェーン（`xtensa-espressif_esp32s3_zephyr-elf`）が要る
+
+### ビルド、書き込み、ログ
+
+```bash
+west build -p -d build_esp32s3 -b esp32s3_devkitc/esp32s3/procpu mros-z/workspace/esp32s3_wifi_sample -- \
+  -DEXTRA_CONF_FILE=$HOME/.config/mros-z/wifi.conf \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<ホストIP>:7447\"
+west flash -d build_esp32s3 --esp-device /dev/ttyUSB0
+picocom -q -b 115200 /dev/ttyUSB0
+```
+
+- 「UART」側の USB 端子を使う。`/dev/ttyUSB0` は例で、実際の名前は `ls /dev/serial/by-id` で調べる。ほかのボードもつながっているときは、必ず `--esp-device` を付ける
+- `tools/hw_test.sh` は、ESP32-S3 には対応していない（書き込みが OpenOCD に固定）
+- 受信できれば、`I heard: 'Hello mros-z (C++): N'` が出る見込み
+
+### 設定
+
+- `CONFIG_MROS_Z_WIFI=y` にすると、`mros_z_platform_network_connect()` が先に AP へ接続する。切れたときは、ドライバが自動でつなぎ直す設定にした（実機未確認）
+- メモリは、内蔵 RAM だけで動くよう H743 のサンプルより減らした。静的な使用量は 335,416 バイト（DRAM 399,108 バイトの 84%）。実行時に足りるかは未確認
+- フラッシュは 8 MB、PSRAM は使わない、と仮置きしている（モジュールの型番が未確認）。違う場合は、`west build` に `-S espressif-flash-16M`、`-S espressif-psram-8M` などを付ける
 
 ## mturtle_teleop（mros2-mbed と同じサンプル）
 

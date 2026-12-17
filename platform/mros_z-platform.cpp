@@ -9,6 +9,9 @@
 #include <zephyr/net/net_mgmt.h>
 
 #include "mros_z-platform.h"
+#if defined(CONFIG_MROS_Z_WIFI)
+#include "wifi/wifi.h"
+#endif
 
 LOG_MODULE_REGISTER(mros_z_platform, CONFIG_MROS_Z_LOG_LEVEL);
 
@@ -35,6 +38,16 @@ extern "C" int mros_z_platform_network_connect(void)
 		LOG_ERR("no network interface");
 		return -ENODEV;
 	}
+
+#if defined(CONFIG_MROS_Z_WIFI)
+	/* Ethernet と違い、先に AP へ接続する。すでにアドレスがあれば（2 回目の呼び出し）何もしない */
+	if (net_if_ipv4_get_global_addr(iface, NET_ADDR_PREFERRED) == nullptr) {
+		ret = mros_z_wifi_connect(iface);
+		if (ret != 0) {
+			return ret;
+		}
+	}
+#endif
 
 	/* 先にコールバックを登録してから確認する（確認と登録の間に付いても取りこぼさない） */
 	net_mgmt_init_event_callback(&net_cb, net_ipv4_handler, NET_EVENT_IPV4_ADDR_ADD);
