@@ -1,0 +1,99 @@
+# ルータとの接続（lease とルータなしの peer 接続）
+
+[← README に戻る](../README.md)
+
+## ルータとの接続の維持（lease、#42）
+
+ボードの zenoh-pico は、ルータから lease の間に何も受信しないと、接続が切れたと判断して閉じ、再接続する。
+
+| 側 | lease | keepalive |
+|---|---|---|
+| rmw_zenohd（rmw_zenoh_cpp 0.2.13 の既定） | 60000 ms | `keep_alive: 2` → 30 秒ごと |
+| zenoh-pico の既定（1.10.2 は `CONFIG_ZENOH_PICO_TRANSPORT_LEASE`、1.8.0 は `Z_TRANSPORT_LEASE`） | 10000 ms | 約 3.3 秒ごと |
+
+zenoh-pico は、接続のときに自分とルータの lease の小さいほうを使う。既定のままだと、ルータが 30 秒ごとにしか送らないのに 10 秒で判断するため、セッションが 20〜30 秒ごとに切れて再接続していた（[#42](https://github.com/yamati-kz/mrosz-test/issues/42)。再接続の途中で `abort()` することもあった）。
+
+そこで、mros-z の Kconfig `CONFIG_MROS_Z_ZENOH_LEASE_MS`（既定 60000）で、ボードの lease を設定できるようにした。
+
+- しくみ: mros-z の Kconfig が、zenoh-pico の `CONFIG_ZENOH_PICO_TRANSPORT_LEASE` の既定を `CONFIG_MROS_Z_ZENOH_LEASE_MS` の値にする。設定するのは `CONFIG_MROS_Z_ZENOH_LEASE_MS` だけにする（2 つの値が違うと、ビルドを止める）
+  - zenoh-pico 1.8.0 のときは、lease が生成済みのヘッダ `include/zenoh-pico/config.h` に直接書かれていたため、mros-z の CMake が `Z_TRANSPORT_LEASE` の行だけを置き換えたヘッダを作っていた（#43）。1.10.2 では不要になった
+- 受信のタイムアウト（`CONFIG_NET_CONTEXT_RCVTIMEO`）: mros-z の Kconfig が有効にする。zenoh-pico は TCP の受信に 100 ms のタイムアウト（`SO_RCVTIMEO`）を設定するが、Zephyr ではこのオプションが無いと設定が失敗し、zenoh-pico はそれを無視する。zenoh-pico 1.10.2 では受信・keepalive・lease の判定が 1 つのスレッドで順に動くので、受信がブロックしたままになると、ルータが応答しなくなっても lease で検知できなかった（実機で確認。1.8.0 は lease が別のスレッドだったので影響がなかった）
+- 副作用: ルータが応答しなくなってから切断を検知するまで、lease の 1〜2 倍（60〜120 秒）かかる。zenoh-pico（`src/transport/unicast/lease.c`）は、lease の周期ごとに「前の判定から何か受信したか」を見るだけなので、直前の判定の後に受信があると、次の判定まで切れない。TCP が切れた場合（ルータの再起動など）は、keepalive の送信の失敗か次の判定で、数秒〜十数秒で検知する（実機では、ルータの強制終了の 7〜8 秒後に検知した）
+- ルータの keepalive を短くする場合（ルータの設定を変える場合）は、`-DCONFIG_MROS_Z_ZENOH_LEASE_MS=10000` などで戻せる
+
+zenoh-pico のログ（lease 切れは `Closing session because it has expired after ...ms`）は、次のビルドオプションで出る（出力先を `printk` にしないと出ない）。
+
+```bash
+west build ... -- -DEXTRA_CFLAGS="-DZENOH_DEBUG=2 -DZENOH_LOG_PRINT=printk"
+```
+
+### 実機での確認（zenoh-pico 1.10.2、2026-12-15、NUCLEO-H743ZI2 と orin、lease 60000）
+
+| 試験 | 結果 |
+|---|---|
+| rmw_zenohd を 130 秒止めて（SIGSTOP）から終わらせる（5 回、mturtle_teleop_joy。うち 3 回はこのブランチの設定のまま） | 止めてから 83〜109 秒後に lease 切れを検知し、ルータを終わらせて（SIGKILL）から 6〜11 秒で再接続（systemd がルータを起動し直す時間を含む）。その後の購読者が 10 Hz で抜けなく受信。`abort()` 0 回。`CONFIG_NET_CONTEXT_RCVTIMEO` が無いと、130 秒の間 lease で検知できなかった |
+| lease 2000 で、orin の購読者の出し入れを 40 回繰り返す（mturtle_teleop_joy、#42 の再現の条件、このブランチの設定のまま） | `abort()` 0 回、40 回とも 20 秒で 99〜101 通を受信（1.8.0 では、再接続の途中の `assert` で止まることがあった。1.10.2 は再接続の作りが新しい） |
+| 23 サンプル（`tools/hw_test.sh`、相手役は orin、このブランチの設定のまま） | 22 本が合格。action_client_fibonacci は、直前に同じ名前の Action Server のファームを動かしていたため、最初の goal だけ失敗した（[README の「トラブル対処」](../README.md#トラブル対処)。1.8.0 でも同じ。単独で試すと 12 回とも合格） |
+
+### 実機での確認（zenoh-pico 1.8.0 のとき、2026-12-15、NUCLEO-H743ZI2 と orin、lease 60000）
+
+| 試験 | 結果 |
+|---|---|
+| mturtle_teleop_joy（`feature/mturtle-teleop-joy` のサンプル）を約 12 分。orin の購読者を 20 秒起動・5 秒停止を 28 回 | lease 切れ 0 回、`abort()` 0 回。受信は毎回 10 秒あたり 100〜101 通。lease 10000 では、同じ試験で 75 秒〜6 分半で `abort()` していた |
+| rmw_zenohd を 40 秒止めて（SIGSTOP）から終わらせ、systemd に起動し直させる（5 回） | 5 回とも、数秒で切断を検知して再接続し、その後の購読者が 20 秒で 201 通を受信。`abort()` 0 回 |
+| pub_string、mturtle_teleop を各 2 分（lease 60000 と 10000 で比較） | 受信数は同じ（pub_string 121 通、mturtle_teleop は cmd_vel 33 通と `TURTLE MOVED`）。ルータから見たボードの接続は、60000 では 2 分間 1 本のまま、10000 では約 30 秒ごとに張り直し |
+| client_add_two_ints を 2 分（同上） | どちらも 122 回成功、失敗 0 回（応答を毎秒受け取るので、10000 でも切れなかった） |
+
+1.8.0 のときは、再接続の途中の `abort()`（zenoh-pico の assert）そのものは直していなかった（原因は #42 に記録、1.8.0 向けの修正案は `patches/zenoh-pico-1.8.0/`）。1.10.2 では再接続の作りが変わり、上の表のとおり起きていない。
+
+## ルータなしでボード同士をつなぐ（peer、#12）
+
+片方のボードが TCP で待ち受け（listen）、もう片方が直接つなぐ。Zenoh ルータもマルチキャストも使わない。
+
+```
+[ESP32-S3 pub_string（client）] --Wi-Fi の AP / Ethernet--> [NUCLEO-H743ZI2 sub_string（peer、listen）]
+```
+
+```bash
+W=$PWD/mros-z/workspace
+# 待ち受ける側（H743）。tcp/0.0.0.0:7447 で listen する
+west build -p -d build_listen -b nucleo_h743zi $W/sub_string -- -DCONFIG_MROS_Z_MODE_PEER=y
+# つなぐ側（ESP32-S3）。locator は、ルータではなく相手のボード
+west build -p -d build_connect -b esp32s3_devkitc/esp32s3/procpu $W/pub_string -- \
+  "-DEXTRA_CONF_FILE=$W/esp32s3_wifi_sample/prj.conf;$W/esp32s3_wifi_sample/boards/esp32s3_devkitc_esp32s3_procpu.conf;$HOME/.config/mros-z/wifi.conf" \
+  -DCONFIG_MROS_Z_LOCATOR=\"tcp/<待ち受ける側の IP>:7447\" \
+  -DCONFIG_MROS_Z_CONNECT_TIMEOUT_MS=-1 -DCONFIG_MROS_Z_RANDOM_ENTITY_ID=y
+```
+
+| 設定 | 使う側 | 意味 |
+|---|---|---|
+| `CONFIG_MROS_Z_MODE_PEER` | 待ち受ける側 | peer にして listen する（既定は client） |
+| `CONFIG_MROS_Z_LISTEN_LOCATOR` | 待ち受ける側 | 待ち受ける locator（既定 `tcp/0.0.0.0:7447`） |
+| `CONFIG_MROS_Z_CONNECT_TIMEOUT_MS` | つなぐ側 | 相手がまだ起動していないときに待つ時間。`0` は 1 回で失敗（client の既定）、`-1` はつながるまで待つ |
+| `CONFIG_MROS_Z_RANDOM_ENTITY_ID` | つなぐ側 | 再起動のあとに、待ち受ける側から切断されるのを防ぐ（下の「制限」） |
+
+- つなぐ側は client のままにする。zenoh-pico 1.10.2 の peer は、切れた相手につなぎ直さない（PC で確認）
+- 待ち受ける側の `CONFIG_MROS_Z_ZENOH_LEASE_MS` は、既定が 10000 になる。接続のときに小さいほうへ揃うので、つなぐ側は変えなくてよい
+- 既定（client）のままなら、動作は変わらない（`pub_string`、`sub_string`、`service_add_two_ints`、`qos` の H743 のファームが、変更前と同一）
+
+### 実機での確認（2026-12-18、NUCLEO-H743ZI2 と ESP32-S3-DevKitC-1、String を 1 秒に 1 通）
+
+どちらのファームにも、ルータの IP は含まれない。ルータ自体は、同じネットワークで動いたまま。H743 のログは即時出力（`CONFIG_LOG_MODE_IMMEDIATE=y`）にして数えた。
+
+| 確認したこと | ESP32-S3 → H743 | H743 → ESP32-S3 |
+|---|---|---|
+| 5 分間の番号の連続 | 309 通、欠落 0 | 312 通、欠落 0 |
+| 30 分の連続運転 | 1826 通、欠落 0、切断と再接続 0 回 | 1833 通、欠落 0、切断と再接続 0 回 |
+| H743 をリセット | 3/3 復帰（8〜10 秒） | 3/3 復帰（8〜10 秒） |
+| ESP32-S3 をリセット | 62/62 復帰（5〜15 秒） | 12/12 復帰（6〜14 秒） |
+| H743 を 30 秒遅れて起動 | つながった（2/2） | つながった（2/2） |
+
+リセットから復帰までに送られた分は届かない。復帰後の番号に欠落はない。
+
+### 制限（zenoh-pico 1.10.2）
+
+- 待ち受ける側は、相手の liveliness トークンを、全接続で共通の番号の表に入れ、切断しても消さない（`src/session/liveliness.c`）。番号は起動のたびに 1 から始まるので、`CONFIG_MROS_Z_RANDOM_ENTITY_ID` が無いと、再起動した相手を `Duplicate token id` として毎回切断する
+- 消えないトークンのため、**つなぐ側が再起動するたびに、待ち受ける側のヒープが 728 バイトずつ減る**（publisher 1 つの ESP32-S3 を 50 回リセットして、12,800 → 49,200 バイト）。待ち受ける側（H743、`CONFIG_HEAP_MEM_POOL_SIZE=150000`）で使える総量は、実機で読むと 149,572 バイトだった。計算上は (149,572 − 12,800 − 一時的な増加 約 2,000) ÷ 728 で、約 185 回で使い切る（使い切るまでの試験はしていない）。待ち受ける側を再起動すると戻る。リセットが無ければ、30 分間増えなかった
+- つなぐ側が再起動すると、待ち受ける側は、古い接続が lease で片付くまで（10 秒前後）CPU を使い続け、優先度の低いスレッド（ログの出力など）が動かない。`CONFIG_ZENOH_PICO_RUNTIME_IDLE_READ_TASK_SLEEP` では直らなかった
+- 確認していないこと: ルータを止めた状態、3 台以上の接続、Service / Action / Parameter、分割が要る大きなメッセージ、30 分を超える連続運転、`ros2` コマンドや ROS 2 のノードとの直接の接続、Wi-Fi の AP の切断、マルチキャストとスカウティング
+
