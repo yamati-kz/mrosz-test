@@ -27,7 +27,7 @@ mros-z に残っている課題の一覧（2026-12-17 時点）。README、NOTES
 | メッセージ生成 | 上限つきの `string<=N`、`T[<=N]` を含む型の型ハッシュ（`--verify-ros` で確かめる） |
 | ESP32-S3（`workspace/esp32s3_wifi_sample`） | 受信中に AP やルータが切れたあとの復帰、長時間の動作、速い周期や大きなメッセージの publish、送信と受信の同時実行、Service や Action などほかの機能、PSRAM の有無。Zenoh のセッションの開き直し（Zephyr の pthread は、静的なスタックを解放しようとするように読める。5 回の開き直しでは異常なし） |
 | ルータの構成 | `rmw_zenohd` の設定を変えた場合の動作 |
-| ルータなしの接続（[#12](https://github.com/yamati-kz/mrosz-test/issues/12)） | 3 台以上、Service / Action / Parameter、大きなメッセージ、ROS 2 のノードとの直接の接続、AP の切断（docs/connection.md の「ルータなしでボード同士をつなぐ」） |
+| ルータなしの接続（[#12](https://github.com/yamati-kz/mrosz-test/issues/12)） | 3 台以上、Service / Action / Parameter、大きなメッセージ、ROS 2 のノード 2 つ以上との直接の接続（1 つなら、ノードが listen、ボードが client で動く）、AP の切断（docs/connection.md の「ルータなしでボード同士をつなぐ」） |
 
 ## 3. まだ対応していない機能
 

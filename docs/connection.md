@@ -103,10 +103,36 @@ orin のルータ（`rmw_zenohd`）を止め、7447 番で何も待ち受けて�
 
 ルータが動いているときと同じく、復帰後の番号に欠落や入れ違いはなかった。ボードのログにも、ルータの IP は出てこない。
 
+### ROS 2 のノードとボードを直接つなぐ（2026-12-19）
+
+ROS 2 のノードを listen にし、ボードを client にしてつなぐ。mros-z の設定は、`CONFIG_MROS_Z_LOCATOR` をノードの listen 先に向けるだけで、peer の設定は使わない。
+
+```bash
+# ROS 2 側（orin）。ルータにはつながず、7449 番で listen する
+export ZENOH_CONFIG_OVERRIDE='listen/endpoints=["tcp/0.0.0.0:7449"];connect/endpoints=[];scouting/multicast/enabled=false'
+export ZENOH_ROUTER_CHECK_ATTEMPTS=1   # ルータを待たない（警告は出る）
+python3 my_node.py
+# ボード側（H743、client のまま）
+west build -p -d build_direct -b nucleo_h743zi $W/sub_string -- '-DCONFIG_MROS_Z_LOCATOR="tcp/<ROS 2 の PC の IP>:7449"'
+```
+
+NUCLEO-H743ZI2 と orin（rclpy のノード）で、String を 1 秒に 1 通、番号を付けて確認した。ルータは動いたままだが、どちらもつないでいない。
+
+| 確認したこと | ROS 2 → H743 | H743 → ROS 2 |
+|---|---|---|
+| 5 分間の番号の連続 | 300 通、欠落 0 | 301 通、欠落 0 |
+| H743 をリセット | 2/2 復帰（3〜4 秒） | 2/2 復帰（3〜4 秒） |
+| ROS 2 のノードを再起動 | 2/2 復帰（10 秒） | 2/2 復帰（10 秒） |
+
+**ボードを listen にして ROS 2 のノードからつなぐ形は、使えない。** `ros2 topic pub` から H743 への送信は 38 通すべて届いたが、H743 から `ros2 topic echo` への送信は、5 回とも 12〜20 秒で止まった。
+
+- `ros2 topic echo` が自動で起動するデーモンも H743 につなぎ、2 つのセッションのトークンの番号（どちらも 1 から）が衝突した。H743 は片方を `-108` で切り、相手が 1 秒ごとにつなぎ直して、TCP の接続の枠（`CONFIG_NET_MAX_CONN=8`）が尽きた。原因は下の「制限」の最初の項目と同じで、ROS 2 側の番号は変えられない
+- `--no-daemon` でも止まった。最初に「10 秒間応答なし」で切られ、そのあと `-108` が続いた。最初の切断の理由は未確認
+
 ### 制限（zenoh-pico 1.10.2）
 
 - 待ち受ける側は、相手の liveliness トークンを、全接続で共通の番号の表に入れ、切断しても消さない（`src/session/liveliness.c`）。番号は起動のたびに 1 から始まるので、`CONFIG_MROS_Z_RANDOM_ENTITY_ID` が無いと、再起動した相手を `Duplicate token id` として毎回切断する
 - 消えないトークンのため、**つなぐ側が再起動するたびに、待ち受ける側のヒープが 728 バイトずつ減る**（publisher 1 つの ESP32-S3 を 50 回リセットして、12,800 → 49,200 バイト）。待ち受ける側（H743、`CONFIG_HEAP_MEM_POOL_SIZE=150000`）で使える総量は、実機で読むと 149,572 バイトだった。計算上は (149,572 − 12,800 − 一時的な増加 約 2,000) ÷ 728 で、約 185 回で使い切る（使い切るまでの試験はしていない）。待ち受ける側を再起動すると戻る。リセットが無ければ、30 分間増えなかった
 - つなぐ側が再起動すると、待ち受ける側は、古い接続が lease で片付くまで（10 秒前後）CPU を使い続け、優先度の低いスレッド（ログの出力など）が動かない。`CONFIG_ZENOH_PICO_RUNTIME_IDLE_READ_TASK_SLEEP` では直らなかった
-- 確認していないこと: 3 台以上の接続、Service / Action / Parameter、分割が要る大きなメッセージ、30 分を超える連続運転、`ros2` コマンドや ROS 2 のノードとの直接の接続、Wi-Fi の AP の切断、マルチキャストとスカウティング
+- 確認していないこと: 3 台以上の接続、Service / Action / Parameter、分割が要る大きなメッセージ、30 分を超える連続運転、ROS 2 のノードが 2 つ以上あるときの直接の接続、ボードを先に起動したときの直接の接続、Wi-Fi の AP の切断、マルチキャストとスカウティング
 
