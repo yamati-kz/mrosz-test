@@ -62,6 +62,8 @@ config MROS_Z_LOCATOR
 	  the router on your network, e.g.
 	  west build ... -- -DCONFIG_MROS_Z_LOCATOR=\"tcp/<host-ip>:7447\"
 	  In peer mode it is optional and empty by default.
+	  In client mode, an empty locator makes the node find a router or a
+	  peer by multicast scouting (see MROS_Z_SCOUTING_TIMEOUT_MS).
 
 config MROS_Z_LISTEN_LOCATOR
 	string "Zenoh locator to listen on"
@@ -80,6 +82,26 @@ config MROS_Z_CONNECT_TIMEOUT_MS
 	  yet (for example, the listening board starts later).
 	  0: try once and fail. -1: retry without a limit.
 	  In peer mode with a listen locator, the retries run in the background.
+
+config MROS_Z_SCOUTING_TIMEOUT_MS
+	int "How long one scouting round waits for answers (milliseconds)"
+	default 1000
+	range 1 60000
+	help
+	  Used when MROS_Z_LOCATOR is empty in client mode. zenoh-pico sends a
+	  Scout to udp/224.0.0.224:7446 and connects to the first answer.
+	  The other side must answer scouting: zenohd and ROS 2 nodes do so
+	  only with scouting/multicast/enabled=true. zenoh-pico never answers,
+	  so a board cannot be found this way.
+	  If nothing answers, mros_z_init() scouts again until
+	  MROS_Z_CONNECT_TIMEOUT_MS runs out (0: one round only).
+
+config MROS_Z_SCOUTING_WHAT
+	int "What to look for when scouting"
+	default 3
+	range 1 3
+	help
+	  1: routers only, 2: peers only, 3: routers and peers.
 
 config MROS_Z_RANDOM_ENTITY_ID
 	bool "Start the Zenoh entity IDs at a random number"
