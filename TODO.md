@@ -45,7 +45,7 @@ mros-z に残っている課題の一覧（2026-12-17 時点）。README、NOTES
 ## 4. 移植と最適化
 
 - ESP32、Raspberry Pi Pico などの他のボードへの対応（確認済みは NUCLEO-H743ZI2 と、ESP32-S3-DevKitC-1 での String の送受信）。mros2-esp32 の `m5stack_sample` も、このときに扱う
-- ROM / RAM の使用量の削減（libc のヒープ 64 KB の調整を含む）
+- ROM / RAM の使用量の削減の続き（libc のヒープ 64 KB の調整を含む）。2026-12-20 に、Service の共通部分のまとめ、CDR の読み書きの共通化、client で zenoh-pico の peer を外すことで、FLASH を 27 サンプルすべてで減らした（H743 で 3.1〜3.4 KB、`parameter_cpp` は 8.0 KB）。RAM は変わっていない
 
 ## 5. 方針を決める必要があるもの
 

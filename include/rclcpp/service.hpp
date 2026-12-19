@@ -33,33 +33,17 @@ public:
 	virtual void execute_pending() = 0;
 };
 
-template <typename ServiceT>
-class Service : public ServiceBase {
+/*
+ * 型に依存しない部分（キュー、mutex、受信、spin での実行）。Service<ServiceT> ごとに
+ * 同じコードができないように、ここにまとめる（パラメータは 6 種類の Service を使う）。
+ * 型に依存する処理は、変換（decode）と、コールバックの呼び出しと返信（invoke）の 2 つだけ。
+ */
+class ServiceCore : public ServiceBase {
 public:
-	using SharedPtr = std::shared_ptr<Service<ServiceT>>;
-	using Traits = detail::ServiceTraits<ServiceT>;
-	using Request = typename Traits::Request;
-	using Response = typename Traits::Response;
-	using Callback = std::function<void(const std::shared_ptr<Request>,
-					    std::shared_ptr<Response>)>;
+	ServiceCore(const ServiceCore &) = delete;
+	ServiceCore &operator=(const ServiceCore &) = delete;
 
-	/* 失敗時は nullptr（例外は使わない） */
-	static SharedPtr create(const std::string &name, Callback callback)
-	{
-		SharedPtr svc(new Service<ServiceT>(std::move(callback)));
-		void *handle = Traits::create_service(name.c_str(), &on_request, svc.get());
-
-		if (handle == nullptr) {
-			return nullptr;
-		}
-		svc->handle_ = handle;
-		return svc;
-	}
-
-	Service(const Service &) = delete;
-	Service &operator=(const Service &) = delete;
-
-	~Service() override
+	~ServiceCore() override
 	{
 		/* 返信していない Request を解放する */
 		for (auto &p : queue_) {
@@ -83,11 +67,7 @@ public:
 				return;
 			}
 
-			auto response = std::make_shared<Response>();
-
-			callback_(p.request, response);
-
-			int ret = Traits::respond(p.handle, *response);
+			int ret = invoke_(this, p.handle, p.request);
 
 			if (ret != 0) {
 				printk("[WARN] [mros_z]: service response failed: %d\n", ret);
@@ -95,25 +75,23 @@ public:
 		}
 	}
 
-private:
-	/* 受信済みで、まだコールバックを呼んでいない Request の数の上限 */
-	static constexpr std::size_t kQueueDepth = CONFIG_MROS_Z_MAX_PENDING_REQUESTS;
+protected:
+	/* 変換に失敗したら nullptr */
+	using DecodeFn = std::shared_ptr<void> (*)(const uint8_t *data, size_t len);
+	/* コールバックを呼んで返信する。戻り値は返信の結果 */
+	using InvokeFn = int (*)(ServiceCore *self, mros_z_request_t *handle,
+				 const std::shared_ptr<void> &request);
 
-	struct Pending {
-		mros_z_request_t *handle = nullptr;
-		std::shared_ptr<Request> request;
-	};
-
-	explicit Service(Callback callback) : callback_(std::move(callback))
+	ServiceCore(DecodeFn decode, InvokeFn invoke) : decode_(decode), invoke_(invoke)
 	{
 		k_mutex_init(&mutex_);
 	}
 
-	/* zenoh の受信スレッドから呼ばれる。ここではキューに積むだけ */
+	/* zenoh の受信スレッドから呼ばれる。ここではキューに積むだけ。arg は ServiceCore * */
 	static void on_request(mros_z_request_t *handle, const uint8_t *data, size_t len, void *arg)
 	{
-		auto *self = static_cast<Service<ServiceT> *>(arg);
-		auto request = Traits::request_from_raw(data, len);
+		auto *self = static_cast<ServiceCore *>(arg);
+		auto request = self->decode_(data, len);
 
 		if (!request) {
 			printk("[WARN] [mros_z]: dropped a request that could not be decoded\n");
@@ -134,9 +112,68 @@ private:
 	}
 
 	void *handle_ = nullptr;
-	Callback callback_;
+
+private:
+	/* 受信済みで、まだコールバックを呼んでいない Request の数の上限 */
+	static constexpr std::size_t kQueueDepth = CONFIG_MROS_Z_MAX_PENDING_REQUESTS;
+
+	struct Pending {
+		mros_z_request_t *handle = nullptr;
+		std::shared_ptr<void> request;
+	};
+
+	DecodeFn decode_;
+	InvokeFn invoke_;
 	struct k_mutex mutex_;
 	std::deque<Pending> queue_;
+};
+
+template <typename ServiceT>
+class Service : public ServiceCore {
+public:
+	using SharedPtr = std::shared_ptr<Service<ServiceT>>;
+	using Traits = detail::ServiceTraits<ServiceT>;
+	using Request = typename Traits::Request;
+	using Response = typename Traits::Response;
+	using Callback = std::function<void(const std::shared_ptr<Request>,
+					    std::shared_ptr<Response>)>;
+
+	/* 失敗時は nullptr（例外は使わない） */
+	static SharedPtr create(const std::string &name, Callback callback)
+	{
+		SharedPtr svc(new Service<ServiceT>(std::move(callback)));
+		void *handle = Traits::create_service(name.c_str(), &ServiceCore::on_request,
+						      static_cast<ServiceCore *>(svc.get()));
+
+		if (handle == nullptr) {
+			return nullptr;
+		}
+		svc->handle_ = handle;
+		return svc;
+	}
+
+private:
+	explicit Service(Callback callback)
+		: ServiceCore(&decode, &invoke), callback_(std::move(callback))
+	{
+	}
+
+	static std::shared_ptr<void> decode(const uint8_t *data, size_t len)
+	{
+		return Traits::request_from_raw(data, len);
+	}
+
+	static int invoke(ServiceCore *core, mros_z_request_t *handle,
+			  const std::shared_ptr<void> &request)
+	{
+		auto *self = static_cast<Service<ServiceT> *>(core);
+		auto response = std::make_shared<Response>();
+
+		self->callback_(std::static_pointer_cast<Request>(request), response);
+		return Traits::respond(handle, *response);
+	}
+
+	Callback callback_;
 };
 
 } // namespace rclcpp
