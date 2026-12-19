@@ -50,8 +50,14 @@ public:
 	void write_scalar(T v)
 	{
 		static_assert(std::is_arithmetic<T>::value, "arithmetic type only");
-		align(sizeof(T));
-		write_bytes(&v, sizeof(T));
+		write_aligned(&v, sizeof(T));
+	}
+
+	/* n バイトに揃えてから n バイト書く。型ごとに展開しないよう、1 か所にまとめる */
+	__attribute__((noinline)) void write_aligned(const void *p, size_t n)
+	{
+		align(n);
+		write_bytes(p, n);
 	}
 
 private:
@@ -101,8 +107,14 @@ public:
 	bool read_scalar(T &v)
 	{
 		static_assert(std::is_arithmetic<T>::value, "arithmetic type only");
-		align(sizeof(T));
-		return read_bytes(&v, sizeof(T));
+		return read_aligned(&v, sizeof(T));
+	}
+
+	/* n バイトに揃えてから n バイト読む。型ごとに展開しないよう、1 か所にまとめる */
+	__attribute__((noinline)) bool read_aligned(void *p, size_t n)
+	{
+		align(n);
+		return read_bytes(p, n);
 	}
 
 	void fail() { ok_ = false; }
@@ -145,13 +157,13 @@ struct Codec<bool, void> {
 
 template <>
 struct Codec<std::string, void> {
-	static void write(Writer &w, const std::string &s)
+	__attribute__((noinline)) static void write(Writer &w, const std::string &s)
 	{
 		w.write_scalar(static_cast<uint32_t>(s.size() + 1));
 		w.write_bytes(s.c_str(), s.size() + 1);
 	}
 
-	static bool read(Reader &r, std::string &s)
+	__attribute__((noinline)) static bool read(Reader &r, std::string &s)
 	{
 		uint32_t n = 0;
 

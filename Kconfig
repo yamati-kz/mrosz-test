@@ -13,10 +13,12 @@ menuconfig MROS_Z
 	select ZENOH_PICO_INTEREST
 	select ZENOH_PICO_LIVELINESS
 	select ZENOH_PICO_MATCHING
-	select ZENOH_PICO_MULTICAST_TRANSPORT
+	# マルチキャストの通信は、UDP マルチキャストのリンクがあるときだけ（scouting もこのリンクを使う）
+	select ZENOH_PICO_MULTICAST_TRANSPORT if ZENOH_PICO_LINK_UDP_MULTICAST
 	select ZENOH_PICO_SESSION_CHECK
 	select ZENOH_PICO_TCP_NODELAY
-	select ZENOH_PICO_UNICAST_PEER
+	# peer（listen）は MROS_Z_MODE_PEER のときだけ。client では使わない
+	select ZENOH_PICO_UNICAST_PEER if MROS_Z_MODE_PEER
 	select ZENOH_PICO_UNICAST_TRANSPORT
 	# Publisher の reliability（best_effort）の指定に要る
 	select ZENOH_PICO_UNSTABLE_API
