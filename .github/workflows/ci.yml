@@ -66,6 +66,9 @@ jobs:
           # ルータなしの設定（#12）のビルド確認。"./" は、上の sub_string と別のジョブにするため
           - sample: ./sub_string
             args: -DCONFIG_MROS_Z_MODE_PEER=y -DCONFIG_MROS_Z_RANDOM_ENTITY_ID=y
+          # locator を空にして scouting で探す設定（#12）のビルド確認
+          - sample: ./pub_string
+            args: "'-DCONFIG_MROS_Z_LOCATOR=\"\"' -DCONFIG_MROS_Z_CONNECT_TIMEOUT_MS=-1"
           # ESP32-S3 + Wi-Fi。SSID は見本のダミー値。Espressif の Wi-Fi の blob は取得しない
           # （BUILD_ONLY_NO_BLOBS。コンパイルの確認だけで、できたファームは動かない）
           - sample: esp32s3_wifi_sample
