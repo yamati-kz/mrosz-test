@@ -27,7 +27,7 @@ mros-z に残っている課題の一覧（2026-12-17 時点）。README、NOTES
 | メッセージ生成 | 上限つきの `string<=N`、`T[<=N]` を含む型の型ハッシュ（`--verify-ros` で確かめる） |
 | ESP32-S3（`workspace/esp32s3_wifi_sample`） | 受信中に AP やルータが切れたあとの復帰、長時間の動作、速い周期や大きなメッセージの publish、送信と受信の同時実行、Service や Action などほかの機能、PSRAM の有無。Zenoh のセッションの開き直し（Zephyr の pthread は、静的なスタックを解放しようとするように読める。5 回の開き直しでは異常なし） |
 | ルータの構成 | `rmw_zenohd` の設定を変えた場合の動作 |
-| ルータなしの接続（[#12](https://github.com/yamati-kz/mrosz-test/issues/12)） | ルータを止めた状態、3 台以上、Service / Action / Parameter、大きなメッセージ、ROS 2 のノードとの直接の接続、AP の切断（README の「ルータなしでボード同士をつなぐ」） |
+| ルータなしの接続（[#12](https://github.com/yamati-kz/mrosz-test/issues/12)） | 3 台以上、Service / Action / Parameter、大きなメッセージ、ROS 2 のノードとの直接の接続、AP の切断（docs/connection.md の「ルータなしでボード同士をつなぐ」） |
 
 ## 3. まだ対応していない機能
 
@@ -55,7 +55,7 @@ mros-z に残っている課題の一覧（2026-12-17 時点）。README、NOTES
 | 公式リポジトリへの Zephyr ライブラリとしての登録（[#15](https://github.com/yamati-kz/mrosz-test/issues/15)） | 登録先、時期、必要な準備 |
 | `install-zephyr-ubuntu.sh`（[#1](https://github.com/yamati-kz/mrosz-test/issues/1)） | スクリプトが添付されているだけなので、リポジトリに入れるか、閉じるか |
 | zenoh-pico 1.10.2 の `ze_declare_advanced_subscriber` のデッドロック（README の「QoS の指定」） | 本家に報告するか（未投稿。英語の文案は作成済み）。mros-z では `subscriber_detection` を使わずに避けている。調べた結果は下の「デッドロックの調査結果」 |
-| zenoh-pico 1.10.2 の listen 側が、切断した相手のトークンを消さない（README の「ルータなしでボード同士をつなぐ」） | 本家に報告するか（未投稿）。mros-z では `CONFIG_MROS_Z_RANDOM_ENTITY_ID` で切断を避けているが、相手の再起動ごとにヒープが 728 バイト減る |
+| zenoh-pico 1.10.2 の listen 側が、切断した相手のトークンを消さない（docs/connection.md の「ルータなしでボード同士をつなぐ」） | 本家に報告するか（未投稿）。mros-z では `CONFIG_MROS_Z_RANDOM_ENTITY_ID` で切断を避けているが、相手の再起動ごとにヒープが 728 バイト減る |
 | zenoh-pico 1.8.0 の fork への修正の提案 | 提案文と patch は `patches/zenoh-pico-1.8.0/` にある（未提出）。提出するか |
 
 ### デッドロックの調査結果（zenoh-pico 1.10.2、2026-12-17）
