@@ -146,32 +146,69 @@ int mros_z_init(const char *locator)
 		locator = CONFIG_MROS_Z_LOCATOR;
 	}
 
-	z_owned_config_t config;
-
-	z_config_default(&config);
 #if defined(CONFIG_MROS_Z_MODE_PEER)
-	/* ルータなしで、ほかのボードからの接続を待つ。つなぐ側は client にする（peer は切断後に再接続しない） */
-	BUILD_ASSERT(sizeof(CONFIG_MROS_Z_LISTEN_LOCATOR) > 1,
-		     "CONFIG_MROS_Z_MODE_PEER needs CONFIG_MROS_Z_LISTEN_LOCATOR");
-	zp_config_insert(z_loan_mut(config), Z_CONFIG_MODE_KEY, "peer");
-	LOG_INF("listen: %s", CONFIG_MROS_Z_LISTEN_LOCATOR);
-	zp_config_insert(z_loan_mut(config), Z_CONFIG_LISTEN_KEY, CONFIG_MROS_Z_LISTEN_LOCATOR);
+	const bool scouting = false;
 #else
-	zp_config_insert(z_loan_mut(config), Z_CONFIG_MODE_KEY, "client");
+	/* locator が空の client は、マルチキャストの scouting でルータか peer を探す */
+	const bool scouting = (locator[0] == '\0');
+#endif
+	const int64_t start_ms = k_uptime_get();
+	uint32_t rounds = 0;
+	z_result_t zret;
+
+	do {
+		z_owned_config_t config;
+
+		z_config_default(&config);
+#if defined(CONFIG_MROS_Z_MODE_PEER)
+		/* ルータなしで、ほかのボードからの接続を待つ。つなぐ側は client にする（peer は切断後に再接続しない） */
+		BUILD_ASSERT(sizeof(CONFIG_MROS_Z_LISTEN_LOCATOR) > 1,
+			     "CONFIG_MROS_Z_MODE_PEER needs CONFIG_MROS_Z_LISTEN_LOCATOR");
+		zp_config_insert(z_loan_mut(config), Z_CONFIG_MODE_KEY, "peer");
+		LOG_INF("listen: %s", CONFIG_MROS_Z_LISTEN_LOCATOR);
+		zp_config_insert(z_loan_mut(config), Z_CONFIG_LISTEN_KEY, CONFIG_MROS_Z_LISTEN_LOCATOR);
+#else
+		zp_config_insert(z_loan_mut(config), Z_CONFIG_MODE_KEY, "client");
 #endif
 #if CONFIG_MROS_Z_CONNECT_TIMEOUT_MS != 0
-	zp_config_insert(z_loan_mut(config), Z_CONFIG_CONNECT_TIMEOUT_KEY,
-			 STRINGIFY(CONFIG_MROS_Z_CONNECT_TIMEOUT_MS));
+		zp_config_insert(z_loan_mut(config), Z_CONFIG_CONNECT_TIMEOUT_KEY,
+				 STRINGIFY(CONFIG_MROS_Z_CONNECT_TIMEOUT_MS));
 #endif
-	if (locator[0] != '\0') {
-		LOG_INF("locator: %s", locator);
-		zp_config_insert(z_loan_mut(config), Z_CONFIG_CONNECT_KEY, locator);
-	}
+		if (locator[0] != '\0') {
+			if (rounds == 0) {
+				LOG_INF("locator: %s", locator);
+			}
+			zp_config_insert(z_loan_mut(config), Z_CONFIG_CONNECT_KEY, locator);
+		} else if (scouting) {
+			zp_config_insert(z_loan_mut(config), Z_CONFIG_SCOUTING_TIMEOUT_KEY,
+					 STRINGIFY(CONFIG_MROS_Z_SCOUTING_TIMEOUT_MS));
+			zp_config_insert(z_loan_mut(config), Z_CONFIG_SCOUTING_WHAT_KEY,
+					 STRINGIFY(CONFIG_MROS_Z_SCOUTING_WHAT));
+			if (rounds == 0) {
+				LOG_INF("no locator: scouting (what %d, %d ms)", CONFIG_MROS_Z_SCOUTING_WHAT,
+					CONFIG_MROS_Z_SCOUTING_TIMEOUT_MS);
+			}
+		}
 
-	LOG_INF("opening zenoh session...");
-	if (z_open(&g.session, z_move(config), NULL) < 0) {
-		LOG_ERR("unable to open session");
+		if (rounds == 0) {
+			LOG_INF("opening zenoh session...");
+		}
+		zret = z_open(&g.session, z_move(config), NULL);
+		rounds++;
+		/* scouting は 1 回で終わり、CONNECT_TIMEOUT が効かないので、ここで繰り返す */
+	} while (zret == _Z_ERR_SCOUT_NO_RESULTS && CONFIG_MROS_Z_CONNECT_TIMEOUT_MS != 0 &&
+		 (CONFIG_MROS_Z_CONNECT_TIMEOUT_MS < 0 ||
+		  k_uptime_get() - start_ms < CONFIG_MROS_Z_CONNECT_TIMEOUT_MS));
+
+	if (zret < 0) {
+		if (zret == _Z_ERR_SCOUT_NO_RESULTS) {
+			LOG_ERR("scouting found nothing (%u round(s))", rounds);
+		}
+		LOG_ERR("unable to open session (zenoh err %d)", (int)zret);
 		return -EIO;
+	}
+	if (scouting) {
+		LOG_INF("found by scouting after %u round(s)", rounds);
 	}
 
 #if defined(CONFIG_MROS_Z_RANDOM_ENTITY_ID)
