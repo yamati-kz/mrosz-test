@@ -127,8 +127,14 @@ mros_z_subscription_t *mros_z_create_subscription_closure(const char *topic, con
 		return NULL;
 	}
 
-	if (rmw_zenoh_declare_liveliness_token(z_loan(g->session), lv, &s->token) < 0) {
-		LOG_ERR("unable to declare subscription liveliness token");
+	int zret;
+	int attempt = 0;
+
+	do {
+		zret = rmw_zenoh_declare_liveliness_token(z_loan(g->session), lv, &s->token);
+	} while (mros_z_should_retry(zret, attempt++, "subscription token"));
+	if (zret < 0) {
+		LOG_ERR("unable to declare subscription liveliness token (zenoh err %d)", zret);
 		return NULL;
 	}
 
@@ -138,10 +144,15 @@ mros_z_subscription_t *mros_z_create_subscription_closure(const char *topic, con
 	z_owned_closure_sample_t closure;
 	z_view_keyexpr_t ke;
 
-	z_closure(&closure, handler, NULL, s);
 	z_view_keyexpr_from_str_unchecked(&ke, keyexpr);
-	if (declare_subscription(s, z_loan(ke), &closure, qos) < 0) {
-		LOG_ERR("unable to declare subscriber");
+	attempt = 0;
+	do {
+		/* 失敗しても closure は使われてしまうので、毎回作る */
+		z_closure(&closure, handler, NULL, s);
+		zret = declare_subscription(s, z_loan(ke), &closure, qos);
+	} while (mros_z_should_retry(zret, attempt++, "subscriber"));
+	if (zret < 0) {
+		LOG_ERR("unable to declare subscriber (zenoh err %d)", zret);
 		z_drop(z_move(s->token));
 		return NULL;
 	}

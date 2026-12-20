@@ -148,8 +148,14 @@ mros_z_service_t *mros_z_create_service_raw(const char *service, const char *typ
 		return NULL;
 	}
 
-	if (rmw_zenoh_declare_liveliness_token(z_loan(mros_z_core.session), lv, &s->token) < 0) {
-		LOG_ERR("unable to declare service liveliness token");
+	int zret;
+	int attempt = 0;
+
+	do {
+		zret = rmw_zenoh_declare_liveliness_token(z_loan(mros_z_core.session), lv, &s->token);
+	} while (mros_z_should_retry(zret, attempt++, "service token"));
+	if (zret < 0) {
+		LOG_ERR("unable to declare service liveliness token (zenoh err %d)", zret);
 		return NULL;
 	}
 
@@ -160,13 +166,18 @@ mros_z_service_t *mros_z_create_service_raw(const char *service, const char *typ
 	z_view_keyexpr_t ke;
 	z_queryable_options_t opts;
 
-	z_closure(&closure, on_query, NULL, s);
 	z_view_keyexpr_from_str_unchecked(&ke, keyexpr);
 	z_queryable_options_default(&opts);
 	opts.complete = true; /* rmw_zenoh のクライアントは ALL_COMPLETE で問い合わせる */
-	if (z_declare_queryable(z_loan(mros_z_core.session), &s->queryable, z_loan(ke), z_move(closure),
-				&opts) < 0) {
-		LOG_ERR("unable to declare queryable");
+	attempt = 0;
+	do {
+		/* 失敗しても closure は使われてしまうので、毎回作る */
+		z_closure(&closure, on_query, NULL, s);
+		zret = z_declare_queryable(z_loan(mros_z_core.session), &s->queryable, z_loan(ke),
+					   z_move(closure), &opts);
+	} while (mros_z_should_retry(zret, attempt++, "queryable"));
+	if (zret < 0) {
+		LOG_ERR("unable to declare queryable (zenoh err %d)", zret);
 		z_drop(z_move(s->token));
 		return NULL;
 	}

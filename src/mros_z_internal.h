@@ -47,6 +47,15 @@ int mros_z_build_data_keyexpr(char *buf, size_t len, const char *topic, const ch
 typedef void (*mros_z_fini_fn)(void);
 void mros_z_register_fini(mros_z_fini_fn fn);
 
+/*
+ * 宣言（liveliness token、Publisher など）の送信が TX_FAILED（-100）で失敗したときに、待って繰り返すか。
+ * ESP32-S3（Wi-Fi）で、つないだ直後に宣言を続けて送ると、まれに TCP の送信が失敗する。
+ * zenoh-pico は、失敗した宣言を取り消して返すので、同じ宣言をもう一度送ってよい。
+ * attempt は 0 から数える。繰り返すときは、ログを出して待ってから true を返す。
+ */
+#define MROS_Z_TX_RETRIES 5
+bool mros_z_should_retry(int zret, int attempt, const char *what);
+
 /* Publisher と Subscription の QoS の確認（対応していない QoS は、黙って変えずに失敗させる） */
 bool mros_z_qos_is_supported(const mros_z_qos_t *qos, const char *topic);
 

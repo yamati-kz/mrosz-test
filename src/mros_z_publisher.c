@@ -116,8 +116,14 @@ static mros_z_publisher_t *create_publisher(const char *topic, const char *type_
 		return NULL;
 	}
 
-	if (rmw_zenoh_declare_liveliness_token(z_loan(g->session), lv, &p->token) < 0) {
-		LOG_ERR("unable to declare publisher liveliness token");
+	int zret;
+	int attempt = 0;
+
+	do {
+		zret = rmw_zenoh_declare_liveliness_token(z_loan(g->session), lv, &p->token);
+	} while (mros_z_should_retry(zret, attempt++, "publisher token"));
+	if (zret < 0) {
+		LOG_ERR("unable to declare publisher liveliness token (zenoh err %d)", zret);
 		return NULL;
 	}
 
@@ -138,8 +144,12 @@ static mros_z_publisher_t *create_publisher(const char *topic, const char *type_
 	} else {
 		pub_opts.congestion_control = Z_CONGESTION_CONTROL_BLOCK;
 	}
-	if (declare_publisher(p, z_loan(ke), &pub_opts, qos) < 0) {
-		LOG_ERR("unable to declare publisher");
+	attempt = 0;
+	do {
+		zret = declare_publisher(p, z_loan(ke), &pub_opts, qos);
+	} while (mros_z_should_retry(zret, attempt++, "publisher"));
+	if (zret < 0) {
+		LOG_ERR("unable to declare publisher (zenoh err %d)", zret);
 		z_drop(z_move(p->token));
 		return NULL;
 	}

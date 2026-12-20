@@ -181,8 +181,14 @@ mros_z_client_t *mros_z_create_client_raw(const char *service, const char *type_
 		return NULL;
 	}
 
-	if (rmw_zenoh_declare_liveliness_token(z_loan(mros_z_core.session), lv, &c->token) < 0) {
-		LOG_ERR("unable to declare client liveliness token");
+	int zret;
+	int attempt = 0;
+
+	do {
+		zret = rmw_zenoh_declare_liveliness_token(z_loan(mros_z_core.session), lv, &c->token);
+	} while (mros_z_should_retry(zret, attempt++, "client token"));
+	if (zret < 0) {
+		LOG_ERR("unable to declare client liveliness token (zenoh err %d)", zret);
 		return NULL;
 	}
 
@@ -195,13 +201,19 @@ mros_z_client_t *mros_z_create_client_raw(const char *service, const char *type_
 	z_view_keyexpr_t ke;
 	z_liveliness_subscriber_options_t watch_opts;
 
-	z_closure(&closure, on_server_liveliness, NULL, c);
 	z_view_keyexpr_from_str_unchecked(&ke, server_query);
 	z_liveliness_subscriber_options_default(&watch_opts);
 	watch_opts.history = true; /* すでにいる Server も知らせてもらう */
-	if (z_liveliness_declare_subscriber(z_loan(mros_z_core.session), &c->server_watch, z_loan(ke),
-					    z_move(closure), &watch_opts) < 0) {
-		LOG_ERR("unable to watch service servers");
+	attempt = 0;
+	do {
+		/* 失敗しても closure は使われてしまうので、毎回作る */
+		z_closure(&closure, on_server_liveliness, NULL, c);
+		zret = z_liveliness_declare_subscriber(z_loan(mros_z_core.session),
+						       &c->server_watch, z_loan(ke),
+						       z_move(closure), &watch_opts);
+	} while (mros_z_should_retry(zret, attempt++, "server watch"));
+	if (zret < 0) {
+		LOG_ERR("unable to watch service servers (zenoh err %d)", zret);
 		z_drop(z_move(c->token));
 		return NULL;
 	}

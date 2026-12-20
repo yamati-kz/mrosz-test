@@ -65,6 +65,17 @@ void mros_z_register_fini(mros_z_fini_fn fn)
 	}
 }
 
+bool mros_z_should_retry(int zret, int attempt, const char *what)
+{
+	if (zret != _Z_ERR_TRANSPORT_TX_FAILED || attempt >= MROS_Z_TX_RETRIES) {
+		return false;
+	}
+	LOG_WRN("%s: send failed (zenoh err %d), retry %d/%d", what, zret, attempt + 1,
+		MROS_Z_TX_RETRIES);
+	k_msleep(50 * (attempt + 1));
+	return true;
+}
+
 bool mros_z_qos_is_supported(const mros_z_qos_t *qos, const char *topic)
 {
 	if ((qos->reliability != MROS_Z_RELIABLE && qos->reliability != MROS_Z_BEST_EFFORT) ||
@@ -203,8 +214,13 @@ int mros_z_init(const char *locator)
 		LOG_ERR("unable to build node liveliness keyexpr");
 		goto fail;
 	}
-	if (rmw_zenoh_declare_liveliness_token(z_loan(g->session), node_lv, &g->node_token) < 0) {
-		LOG_ERR("unable to declare node liveliness token");
+	int attempt = 0;
+
+	do {
+		ret = rmw_zenoh_declare_liveliness_token(z_loan(g->session), node_lv, &g->node_token);
+	} while (mros_z_should_retry(ret, attempt++, "node token"));
+	if (ret < 0) {
+		LOG_ERR("unable to declare node liveliness token (zenoh err %d)", ret);
 		ret = -EIO;
 		goto fail;
 	}
