@@ -36,7 +36,7 @@ mros-z に残っている課題の一覧（2026-12-17 時点）。README、NOTES
 | サンプル | `pub_camera_image`（mros2-mbed にある） |
 | Parameter | `allow_undeclared_parameters`、`use_sim_time` などの予約パラメータ、`/parameter_events` の購読 |
 | 実行 | `spin_all`。`MultiThreadedExecutor` の時分割（今は、コールバックが待つときだけ切り替わる） |
-| 接続 | ボードが scouting に返事をすることと、マルチキャストの通信（[#12](https://github.com/yamati-kz/mrosz-test/issues/12)。ボードが探す側は対応済み、docs/connection.md）。zenoh-pico には返事をする機能がない。Zephyr の zenoh-pico 1.10.2 は、マルチキャストのグループに参加しない（本家の [#1364](https://github.com/eclipse-zenoh/zenoh-pico/pull/1364) が未マージ。コードの確認だけ） |
+| 接続 | マルチキャストの通信（UDP の peer、[#63](https://github.com/yamati-kz/mrosz-test/issues/63)。scouting は、探す側と返事をする側の両方に対応済み、docs/connection.md）。Zephyr の zenoh-pico 1.10.2 は、マルチキャストのグループに参加しない（本家の [#1364](https://github.com/eclipse-zenoh/zenoh-pico/pull/1364) が未マージ。コードの確認だけ） |
 | ノード | 1 つのファームで複数のノード名（今は `CONFIG_MROS_Z_NODE_NAME` の 1 つだけ） |
 | QoS | Service と Action の QoS の指定（Action の `status` は、ROS 2 では `transient_local`）、`deadline` / `lifespan` / `liveliness` |
 | Service | `rmw_request_id_t` 付きのコールバック、公式の `examples_rclcpp_minimal_client` の無修正ビルド |

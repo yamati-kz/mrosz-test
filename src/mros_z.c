@@ -25,6 +25,9 @@
 #include <mros_z/mros_z.h>
 
 #include "rmw_zenoh_compat.h"
+#if defined(CONFIG_MROS_Z_SCOUTING_ANSWER)
+#include "mros_z_scout.h"
+#endif
 
 LOG_MODULE_REGISTER(mros_z, CONFIG_MROS_Z_LOG_LEVEL);
 
@@ -222,6 +225,9 @@ int mros_z_init(const char *locator)
 
 	zp_start_read_task(z_loan_mut(g.session), NULL);
 	zp_start_lease_task(z_loan_mut(g.session), NULL);
+#if defined(CONFIG_MROS_Z_SCOUTING_ANSWER)
+	mros_z_scout_answer_start(z_loan(g.session));
+#endif
 
 	int ret = rmw_zenoh_zid_to_str(z_loan(g.session), g.zid, sizeof(g.zid));
 

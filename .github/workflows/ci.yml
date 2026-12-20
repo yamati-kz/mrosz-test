@@ -66,6 +66,9 @@ jobs:
           # ルータなしの設定（#12）のビルド確認。"./" は、上の sub_string と別のジョブにするため
           - sample: ./sub_string
             args: -DCONFIG_MROS_Z_MODE_PEER=y -DCONFIG_MROS_Z_RANDOM_ENTITY_ID=y
+          # peer のボードが scouting に返事をする設定（#63）のビルド確認
+          - sample: ./sub_string/
+            args: -DCONFIG_MROS_Z_MODE_PEER=y -DCONFIG_MROS_Z_SCOUTING_ANSWER=y
           # locator を空にして scouting で探す設定（#12）のビルド確認
           - sample: ./pub_string
             args: "'-DCONFIG_MROS_Z_LOCATOR=\"\"' -DCONFIG_MROS_Z_CONNECT_TIMEOUT_MS=-1"

@@ -35,7 +35,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。ROS 2（rm
 | Parameter | `declare_parameter` などの API と、`ros2 param` からの操作（既知の問題は [#26](https://github.com/yamati-kz/mrosz-test/issues/26)） |
 | 実行 | Timer、`SingleThreadedExecutor`、`MultiThreadedExecutor`（`CallbackGroup`）、`spin` |
 | ボード | NUCLEO-H743ZI2（主な確認先）、ESP32-S3-DevKitC-1（Wi-Fi で String の送受信。[docs/esp32s3.md](docs/esp32s3.md)） |
-| 接続 | ルータ経由（client）、ルータなしのボード同士（peer）、scouting でルータや ROS 2 のノードを探す（#12。[docs/connection.md](docs/connection.md)） |
+| 接続 | ルータ経由（client）、ルータなしのボード同士（peer）、scouting でルータや ROS 2 のノード、ほかのボードを探す、peer のボードが scouting に返事をする（#12、#63。[docs/connection.md](docs/connection.md)） |
 | CI | ホストテストと、全サンプルの `nucleo_h743zi` 向けビルド（`esp32s3_wifi_sample` だけは ESP32-S3 向け） |
 
 ### mros2-mbed のサンプルとの対応
@@ -251,7 +251,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 
 | ファイル | 内容 |
 |---|---|
-| [docs/connection.md](docs/connection.md) | ルータとの接続の維持（lease、#42）、ルータなしでボード同士をつなぐ（peer、#12）、scouting で相手を探す |
+| [docs/connection.md](docs/connection.md) | ルータとの接続の維持（lease、#42）、ルータなしでボード同士をつなぐ（peer、#12）、scouting で相手を探す、scouting に返事をする |
 | [docs/rclcpp-compat.md](docs/rclcpp-compat.md) | rclcpp 互換 API の方針と構造（#13）、公式 talker / listener の無修正ビルド |
 | [docs/messages.md](docs/messages.md) | String 以外のメッセージ型、`.msg` からの生成（#10）、wstring、動作確認の結果 |
 | [docs/service.md](docs/service.md) | Service Server（#11）と Service Client |

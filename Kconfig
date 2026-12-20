@@ -93,8 +93,9 @@ config MROS_Z_SCOUTING_TIMEOUT_MS
 	  Used when MROS_Z_LOCATOR is empty in client mode. zenoh-pico sends a
 	  Scout to udp/224.0.0.224:7446 and connects to the first answer.
 	  The other side must answer scouting: zenohd and ROS 2 nodes do so
-	  only with scouting/multicast/enabled=true. zenoh-pico never answers,
-	  so a board cannot be found this way.
+	  only with scouting/multicast/enabled=true. zenoh-pico does not
+	  answer by itself: a board answers only when it is built with
+	  MROS_Z_MODE_PEER and MROS_Z_SCOUTING_ANSWER.
 	  If nothing answers, mros_z_init() scouts again until
 	  MROS_Z_CONNECT_TIMEOUT_MS runs out (0: one round only).
 
@@ -104,6 +105,31 @@ config MROS_Z_SCOUTING_WHAT
 	range 1 3
 	help
 	  1: routers only, 2: peers only, 3: routers and peers.
+
+config MROS_Z_SCOUTING_ANSWER
+	bool "Answer scouting, so that others can find this board"
+	depends on MROS_Z_MODE_PEER
+	select NET_IPV4_IGMP
+	help
+	  Receive Scout messages on udp/224.0.0.224:7446 and answer with a
+	  Hello that carries MROS_Z_LISTEN_LOCATOR (0.0.0.0 is replaced by the
+	  address of the board). A board in client mode with an empty
+	  MROS_Z_LOCATOR, zenoh-pico on a PC or a ROS 2 node with multicast
+	  scouting enabled can then find this board without a locator.
+	  zenoh-pico 1.10.2 does not answer scouting by itself.
+
+	  Costs one thread, one UDP socket (count it in CONFIG_NET_MAX_CONN)
+	  and IGMP (one more IPv4 multicast address on the interface).
+
+config MROS_Z_SCOUTING_ANSWER_STACK_SIZE
+	int "Stack size of the scouting answer thread"
+	depends on MROS_Z_SCOUTING_ANSWER
+	default 2048
+
+config MROS_Z_SCOUTING_ANSWER_PRIORITY
+	int "Priority of the scouting answer thread"
+	depends on MROS_Z_SCOUTING_ANSWER
+	default 10
 
 config MROS_Z_RANDOM_ENTITY_ID
 	bool "Start the Zenoh entity IDs at a random number"
