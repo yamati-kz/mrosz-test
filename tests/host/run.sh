@@ -2,7 +2,7 @@
 # PC 上のテスト（Zephyr は不要）。g++ と python3 が必要。
 set -e
 cd "$(dirname "$0")/../.."
-FLAGS="-std=c++17 -fno-exceptions -fno-rtti -Wall -Wextra -DCONFIG_MROS_Z_MAX_PENDING_REQUESTS=4"
+FLAGS="-std=c++17 -fno-exceptions -fno-rtti -Wall -Wextra -DCONFIG_MROS_Z_MAX_PENDING_REQUESTS=4 -DCONFIG_MROS_Z_PUBLISHER=1 -DCONFIG_MROS_Z_SUBSCRIPTION=1 -DCONFIG_MROS_Z_SERVICE=1 -DCONFIG_MROS_Z_CLIENT=1"
 
 # 1. rclcpp 互換 API と、同梱のメッセージ型
 g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \

@@ -79,6 +79,8 @@ public:
 	/* 失敗時は nullptr（例外は使わない） */
 	static SharedPtr create(const std::string &name)
 	{
+		static_assert(mros_z::feature::enabled<ServiceT>(mros_z::feature::client),
+			      "mros-z: CONFIG_MROS_Z_CLIENT=y が必要です（prj.conf）");
 		SharedPtr client(new Client<ServiceT>());
 		client->handle_ = mros_z_create_client_raw(name.c_str(), Traits::Info::type_name,
 							   Traits::Info::type_hash, &on_response,

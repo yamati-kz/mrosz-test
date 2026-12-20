@@ -74,9 +74,16 @@ public:
 		if (started_) {
 			return true;
 		}
+		/*
+		 * CONFIG_MROS_Z_PUBLISHER / CONFIG_MROS_Z_SERVICE が無いときは、作らない。
+		 * パラメータはアプリの中では使えるが、ROS 2 からは見えない。
+		 */
+#if defined(CONFIG_MROS_Z_PUBLISHER)
 		event_pub_ = Publisher<rcl_interfaces::msg::ParameterEvent>::create("/parameter_events",
 									 ParameterEventsQoS());
+#endif
 
+#if defined(CONFIG_MROS_Z_SERVICE)
 		using namespace rcl_interfaces::srv;
 
 		get_srv_ = Service<GetParameters>::create(
@@ -148,6 +155,11 @@ public:
 			printk("[WARN] [mros_z]: could not create all parameter services "
 			       "(CONFIG_MROS_Z_MAX_SERVICES / CONFIG_MROS_Z_MAX_PUBLISHERS)\n");
 		}
+#else
+		printk("[WARN] [mros_z]: parameters are not visible from ROS 2 "
+		       "(CONFIG_MROS_Z_SERVICE=n)\n");
+		started_ = true;
+#endif
 		return started_;
 	}
 
