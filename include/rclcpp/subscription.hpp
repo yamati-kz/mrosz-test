@@ -24,6 +24,7 @@
 #include "rclcpp/detail/message_traits.hpp"
 #include "rclcpp/detail/wake.hpp"
 #include "rclcpp/qos.hpp"
+#include "mros_z/features.hpp"
 
 namespace rclcpp {
 
@@ -75,6 +76,8 @@ public:
 	/* 失敗時は nullptr（例外は使わない） */
 	static SharedPtr create(const std::string &topic, const QoS &qos, Callback callback)
 	{
+		static_assert(mros_z::feature::enabled<MessageT>(mros_z::feature::subscription),
+			      "mros-z: CONFIG_MROS_Z_SUBSCRIPTION=y が必要です（prj.conf）");
 		SharedPtr sub(new Subscription<MessageT>(qos.depth(), std::move(callback)));
 		void *handle = Traits::create_subscription(topic.c_str(), qos.raw(), &on_raw,
 							   sub.get());

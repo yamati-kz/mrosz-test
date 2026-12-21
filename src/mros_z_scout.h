@@ -1,4 +1,4 @@
-/* scouting への返事 (#63)。mros_z.c から呼ぶ内部の関数 */
+/* scouting への返事 (#63)。mros_z_core.c から呼ぶ内部の関数 */
 #ifndef MROS_Z_SCOUT_H_
 #define MROS_Z_SCOUT_H_
 

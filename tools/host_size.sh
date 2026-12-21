@@ -11,7 +11,7 @@ set -e
 ROOT=$(cd "${1:-$(dirname "$0")/..}" && pwd)
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
-FLAGS="-std=c++17 -Os -fno-exceptions -fno-rtti -DCONFIG_MROS_Z_MAX_PENDING_REQUESTS=4 -DCONFIG_MROS_Z_NODE_NAME=\"mros_z_node\""
+FLAGS="-std=c++17 -Os -fno-exceptions -fno-rtti -DCONFIG_MROS_Z_MAX_PENDING_REQUESTS=4 -DCONFIG_MROS_Z_PUBLISHER=1 -DCONFIG_MROS_Z_SUBSCRIPTION=1 -DCONFIG_MROS_Z_SERVICE=1 -DCONFIG_MROS_Z_CLIENT=1 -DCONFIG_MROS_Z_NODE_NAME=\"mros_z_node\""
 TOTAL=0
 printf '%-36s %10s\n' "file" "text"
 for t in test_msgs test_service test_executor test_qos test_parameters test_action test_client test_action_client; do

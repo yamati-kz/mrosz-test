@@ -293,6 +293,14 @@ void rmw_zenoh_fill_gid(uint8_t gid[16], const z_loaned_session_t* session,
   gid[15] = (uint8_t)((entity_id >> 24) & 0xffU);
 }
 
+/*
+ * application/cdr は、Zenoh の encoding の番号 7（zenoh-pico の api/encoding.c と同じ）。
+ * z_encoding_application_cdr() は、ZENOH_PICO_ENCODING_VALUES（約 60 個の名前の表）を要するので、
+ * 番号から直接作る。送信される内容は同じ。
+ */
+#define RMW_ZENOH_ENCODING_ID_APPLICATION_CDR 7
+
 int rmw_zenoh_make_cdr_encoding(z_owned_encoding_t* encoding) {
-  return z_encoding_clone(encoding, z_encoding_application_cdr());
+  encoding->_val = _z_encoding_wrap(RMW_ZENOH_ENCODING_ID_APPLICATION_CDR, NULL);
+  return 0;
 }

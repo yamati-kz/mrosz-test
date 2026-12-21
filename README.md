@@ -91,7 +91,7 @@ mros-z/
 ├── zephyr/module.yml    # Zephyr モジュールとして登録するための定義
 ├── platform/            # 環境に依存する処理（ネットワーク接続。wifi/ は Wi-Fi への接続）
 ├── include/             # 公開ヘッダ（mros_z の C API、rclcpp 互換、メッセージ型）
-├── src/                 # mros-z 本体
+├── src/                 # mros-z 本体（機能ごとにファイルを分け、使う分だけリンクする。docs/footprint.md）
 ├── msgs/ srvs/ actions/ # ヘッダの生成元（tools/mros_z_gen.py）
 ├── tests/               # PC 上のテストと、C API のビルド確認
 ├── docs/                # 機能ごとの詳細ドキュメントと実機確認の結果
@@ -260,6 +260,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | [docs/qos.md](docs/qos.md) | QoS の指定（reliability、durability、depth） |
 | [docs/parameter.md](docs/parameter.md) | Parameter（#18）、既知の問題（#26）、デバッガでの調べ方 |
 | [docs/samples.md](docs/samples.md) | `echoback_string`、`echoreply_string`、`mturtle_teleop` の確認手順 |
+| [docs/footprint.md](docs/footprint.md) | 使う機能だけをリンクする設定（`CONFIG_MROS_Z_PUBLISHER` など）、ソースの分け方、サンプルごとのサイズ |
 | [docs/esp32s3.md](docs/esp32s3.md) | ESP32-S3 + Wi-Fi のサンプル（`esp32s3_wifi_sample`） |
 | [docs/initial-checks.md](docs/initial-checks.md) | 初期（2026-12 初旬）の確認結果と、当時の残作業 |
 

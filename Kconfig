@@ -4,15 +4,18 @@ menuconfig MROS_Z
 	# platform/mros_z-platform.cpp のビルドに、C++ コンパイラが必要
 	select CPP
 	# zenoh-pico 1.9 以降は、機能を Kconfig で選ぶ（既定は無効）。
-	# 1.8.0 の include/zenoh-pico/config.h で有効だったもののうち、サンプルの prj.conf で
-	# 指定していないものを、ここで有効にする（rmw_zenoh との接続、再接続、分割送信など）
+	# mros-z がどの使い方でも要るものを、ここで有効にする（rmw_zenoh との接続、再接続、分割送信など）。
+	# Publisher / Subscription / Service / Client と scouting の部分は、下の MROS_Z_PUBLISHER などで選ぶ。
+	# サンプルの prj.conf には、CONFIG_ZENOH_PICO=y だけを書く。
+	# ZENOH_PICO_MATCHING は使わない（mros-z は matching listener を使わない）。
+	# ZENOH_PICO_ENCODING_VALUES も使わない（application/cdr は番号で作る。src/rmw_zenoh_compat.c）
 	select ZENOH_PICO_AUTO_RECONNECT
 	select ZENOH_PICO_BATCHING
-	select ZENOH_PICO_ENCODING_VALUES
 	select ZENOH_PICO_FRAGMENTATION
 	select ZENOH_PICO_INTEREST
+	select ZENOH_PICO_LINK_TCP
 	select ZENOH_PICO_LIVELINESS
-	select ZENOH_PICO_MATCHING
+	select ZENOH_PICO_MULTI_THREAD
 	# マルチキャストの通信は、UDP マルチキャストのリンクがあるときだけ（scouting もこのリンクを使う）
 	select ZENOH_PICO_MULTICAST_TRANSPORT if ZENOH_PICO_LINK_UDP_MULTICAST
 	select ZENOH_PICO_SESSION_CHECK
@@ -54,6 +57,45 @@ config MROS_Z_MODE_PEER
 
 endchoice
 
+config MROS_Z_PUBLISHER
+	bool "Publishers"
+	default y
+	select ZENOH_PICO_PUBLICATION
+	help
+	  Publishers (rclcpp::Publisher, mros_z_create_publisher_*).
+	  Also used by action servers (feedback and status) and by parameters
+	  (/parameter_events; without this option it is not published).
+	  Disable the features an application does not use, so that their
+	  code in mros-z and in zenoh-pico is not linked.
+
+config MROS_Z_SUBSCRIPTION
+	bool "Subscriptions"
+	default y
+	select ZENOH_PICO_SUBSCRIPTION
+	help
+	  Subscriptions (rclcpp::Subscription, mros_z_create_subscription_*).
+	  Also used by action clients (feedback and status).
+
+config MROS_Z_SERVICE
+	bool "Service servers"
+	default y
+	select ZENOH_PICO_QUERYABLE
+	help
+	  Service servers (rclcpp::Service, mros_z_create_service_raw).
+	  Also used by action servers. Parameters use them to answer
+	  ros2 param; without this option, parameters still work inside the
+	  application but are not visible from ROS 2.
+
+config MROS_Z_CLIENT
+	bool "Service clients"
+	default y
+	select ZENOH_PICO_QUERY
+	# Server の出入りを、liveliness の Subscriber で受け取る
+	select ZENOH_PICO_SUBSCRIPTION
+	help
+	  Service clients (rclcpp::Client, mros_z_create_client_raw).
+	  Also used by action clients.
+
 config MROS_Z_LOCATOR
 	string "Zenoh locator to connect to"
 	default "" if MROS_Z_MODE_PEER
@@ -84,6 +126,19 @@ config MROS_Z_CONNECT_TIMEOUT_MS
 	  yet (for example, the listening board starts later).
 	  0: try once and fail. -1: retry without a limit.
 	  In peer mode with a listen locator, the retries run in the background.
+
+config MROS_Z_SCOUTING
+	bool "Find a router or a peer by scouting when the locator is empty"
+	depends on MROS_Z_MODE_CLIENT
+	default y if MROS_Z_LOCATOR = ""
+	select ZENOH_PICO_SCOUTING
+	select ZENOH_PICO_LINK_UDP_MULTICAST
+	# zenoh-pico の UDP マルチキャストのリンクは、UDP ユニキャストのリンクの関数を使う
+	select ZENOH_PICO_LINK_UDP_UNICAST
+	help
+	  Needed only when MROS_Z_LOCATOR (or the locator passed to
+	  mros_z_init()) is empty. It is enabled by default when
+	  MROS_Z_LOCATOR is empty. Without it, an empty locator is an error.
 
 config MROS_Z_SCOUTING_TIMEOUT_MS
 	int "How long one scouting round waits for answers (milliseconds)"
@@ -254,6 +309,11 @@ config MROS_Z_TRANSIENT_LOCAL
 	bool "Transient local durability (QoS)"
 	select ZENOH_PICO_ADVANCED_PUBLICATION
 	select ZENOH_PICO_ADVANCED_SUBSCRIPTION
+	# zenoh-pico の advanced な Publisher / Subscriber は、過去分のやり取りに query と queryable を使う
+	select ZENOH_PICO_QUERY
+	select ZENOH_PICO_QUERYABLE
+	# zenoh-pico 1.10.2 の api/advanced_publisher.c は、matching の関数を #if なしで呼ぶ
+	select ZENOH_PICO_MATCHING
 	help
 	  Support QoS().transient_local(): a publisher keeps the last messages
 	  and gives them to subscriptions that join later, and a subscription
