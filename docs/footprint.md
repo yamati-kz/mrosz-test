@@ -39,6 +39,7 @@ mROS Z は、アプリが使う機能の分だけ、mros-z と zenoh-pico のコ
 | `mros_z_string.c` | `std_msgs/String` の C API（`mros_z_create_publisher_string` など） | その関数を使ったとき（rclcpp 互換の API は使わない） |
 | `mros_z_service.c` | Service Server | `CONFIG_MROS_Z_SERVICE` |
 | `mros_z_client.c` | Service Client | `CONFIG_MROS_Z_CLIENT` |
+| `mros_z_scout.c` | peer のボードが scouting に返事をする | `CONFIG_MROS_Z_SCOUTING_ANSWER` |
 | `rmw_zenoh_compat.c` | rmw_zenoh の key expression、attachment など | 使った関数だけ（`-ffunction-sections` と `--gc-sections`） |
 
 決まり（`src/mros_z_internal.h` の冒頭にも書いた）:
