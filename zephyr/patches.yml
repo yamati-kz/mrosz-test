@@ -15,3 +15,16 @@ patches:
       次の相手（起動し直した ROS 2 ノードなど）が「Duplicate token id」で切られ続ける問題を直す。
       token を（相手, 番号）で持ち、相手が切れたらその相手の token を取り消す。
       本家にはまだ出していない。
+  - path: zenoh-pico/0002-interest-scope-remote-declares-per-peer.patch
+    sha256sum: 28477fda522854dfdc40940ced65be7f02b8e559ff6bfc771f60ce3f923cc58e
+    module: modules/lib/zenoh-pico
+    author: yamati-kz
+    email: 135952435+yamati-kz@users.noreply.github.com
+    date: 2026-12-21
+    upstreamable: true
+    apply-command: git apply
+    comments: |
+      peer モードで、相手が宣言したもの（購読者・queryable・token）の記録（_remote_declares）が、
+      相手が切れても残り、相手がつなぎ直すたびにヒープが減る問題を直す（0001 の後に当てる）。
+      記録を（相手, 番号, 種類）で探し、相手が切れたらその相手の記録を消す。
+      本家にはまだ出していない。
