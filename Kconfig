@@ -362,3 +362,8 @@ endif # MROS_Z
 # zenoh-pico の lease の既定を、mros-z の設定にする（上の MROS_Z_ZENOH_LEASE_MS を参照）
 config ZENOH_PICO_TRANSPORT_LEASE
 	default MROS_Z_ZENOH_LEASE_MS if MROS_Z
+
+# peer は待ち受けのソケットと、つないできた相手ごとの TCP の接続を使う。scouting に返事をするときは
+# UDP のソケットも 1 つ使う。IPv6 を無効にすると、Zephyr の既定は 4 になって足りないので、8 にする
+config NET_MAX_CONN
+	default 8 if MROS_Z_MODE_PEER

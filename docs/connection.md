@@ -176,7 +176,9 @@ west build -p -d build_find -b esp32s3_devkitc/esp32s3/procpu $W/pub_string -- \
 - zenoh-pico 1.10.2 には返事をする機能がないので、mros-z の側でスレッドを 1 つ動かす（`src/mros_z_scout.c`）。Scout と Hello の読み書きには zenoh-pico の内部の関数を使うので、zenoh-pico を更新するときは確認する
 - マルチキャストのグループには、zenoh-pico ではなく Zephyr のソケットで参加する（zenoh-pico の Zephyr 版は、参加の条件が逆。本家 PR [#1364](https://github.com/eclipse-zenoh/zenoh-pico/pull/1364)）。このため IGMP（`CONFIG_NET_IPV4_IGMP`）を有効にする
 - Hello は、Scout の送り元にユニキャストで返す
-- 増える量（`sub_string`、H743）: FLASH（text+data）226,992 → 230,716（+3,724）、RAM（data+bss）+2,581（大半はスレッドのスタック 2,048、`CONFIG_MROS_Z_SCOUTING_ANSWER_STACK_SIZE`）。UDP のソケットが 1 つ増える（`CONFIG_NET_MAX_CONN=8` のままで動いた）
+- 増える量（`sub_string`、peer、H743、2026-12-21）: FLASH（text+data）170,968 → 176,456（+5,488）、RAM（data+bss）+2,581（大半はスレッドのスタック 2,048、`CONFIG_MROS_Z_SCOUTING_ANSWER_STACK_SIZE`）。UDP のソケットが 1 つ増える
+- peer のときは、`CONFIG_NET_MAX_CONN` の既定を 8 にしている（mros-z の Kconfig）。サンプルは IPv6 を無効にしたので、Zephyr の既定が 4 になり、orin の ROS 2 のノードがつなぎ直すうちに `Not enough connection contexts` で接続を受けられなくなった
+- **ROS 2 のノードから見つけてもらうときは、ノード側に `scouting/multicast/autoconnect_strategy="always"` も付ける。** rmw_zenoh の既定は、peer 同士では `greater-zid`（自分の zid の方が大きいときだけ自分からつなぐ）。ボードの zid の方が大きいと、ノードは Hello を受けてもつながず、ボードからもつながないので、つながらない。zid は起動のたびに変わるので、付けないと半分くらいの確率でつながらない（orin で、付けずに 8 回中 3 回つながらなかった。付けて 7 回中 7 回つながった）
 
 NUCLEO-H743ZI2（待ち受ける側、`sub_string`）で確認した。
 
@@ -185,6 +187,8 @@ NUCLEO-H743ZI2（待ち受ける側、`sub_string`）で確認した。
 | PC の zenoh-pico の `z_scout` | `Hello { whatami: "Peer", locators: ["tcp/192.168.0.20:7447"] }` を受け取った |
 | ESP32-S3（`pub_string`、locator は空、`WHAT=2`） | 1 回目の scouting で見つけた。2 分間 120 通、欠落 0。H743 のリセット 2/2（7〜10 秒）、ESP32-S3 のリセット 2/2（17〜18 秒）、H743 を 30 秒止めて両方を起動し直す（6 秒）で、見つけ直してつながり、欠落 0 |
 | orin の ROS 2 の talker（`ZENOH_CONFIG_OVERRIDE='connect/endpoints=[];listen/endpoints=[];scouting/multicast/enabled=true'`、`ZENOH_ROUTER_CHECK_ATTEMPTS=1`） | ボードを見つけてつながり、39 通すべてを受信した（`Duplicate token id` は出なかった） |
+| 同上に `scouting/multicast/autoconnect_strategy="always"` を足す（2026-12-21、main の分割を取り込んだ後） | 7 回中 7 回、ボードを見つけてつながり、送った 58〜59 通すべてを受信した |
+| ESP32-S3（同上の `pub_string`、2026-12-21、main の分割を取り込んだ後） | 1 回目の scouting で見つけてつながり、H743 が受信した |
 
 ROS 2 のノードが見つけてつなぐ形は、上の「ROS 2 のノードとボードを直接つなぐ」でボードが listen する形と同じなので、ノードが 2 つ以上（ros2cli の daemon を含む）あると、トークンの不具合で切れる可能性がある（未確認）。
 
