@@ -22,6 +22,7 @@
 
 #include "rclcpp/detail/service_traits.hpp"
 #include "rclcpp/detail/wake.hpp"
+#include "mros_z/features.hpp"
 
 namespace rclcpp {
 
@@ -141,6 +142,8 @@ public:
 	/* 失敗時は nullptr（例外は使わない） */
 	static SharedPtr create(const std::string &name, Callback callback)
 	{
+		static_assert(mros_z::feature::enabled<ServiceT>(mros_z::feature::service),
+			      "mros-z: CONFIG_MROS_Z_SERVICE=y が必要です（prj.conf）");
 		SharedPtr svc(new Service<ServiceT>(std::move(callback)));
 		void *handle = Traits::create_service(name.c_str(), &ServiceCore::on_request,
 						      static_cast<ServiceCore *>(svc.get()));

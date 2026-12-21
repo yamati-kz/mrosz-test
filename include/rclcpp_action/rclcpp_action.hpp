@@ -647,6 +647,10 @@ create_server(NodeT &&node, const std::string &name,
 	      typename Server<ActionT>::CancelCallback handle_cancel,
 	      typename Server<ActionT>::AcceptedCallback handle_accepted)
 {
+	static_assert(mros_z::feature::enabled<ActionT>(mros_z::feature::service),
+		      "mros-z: CONFIG_MROS_Z_SERVICE=y が必要です（prj.conf）");
+	static_assert(mros_z::feature::enabled<ActionT>(mros_z::feature::publisher),
+		      "mros-z: CONFIG_MROS_Z_PUBLISHER=y が必要です（prj.conf）");
 	auto server = std::make_shared<Server<ActionT>>(
 		std::move(handle_goal), std::move(handle_cancel), std::move(handle_accepted));
 	const bool ok = server->start(name);

@@ -628,6 +628,10 @@ private:
 template <typename ActionT, typename NodeT>
 typename Client<ActionT>::SharedPtr create_client(NodeT &&node, const std::string &name)
 {
+	static_assert(mros_z::feature::enabled<ActionT>(mros_z::feature::client),
+		      "mros-z: CONFIG_MROS_Z_CLIENT=y が必要です（prj.conf）");
+	static_assert(mros_z::feature::enabled<ActionT>(mros_z::feature::subscription),
+		      "mros-z: CONFIG_MROS_Z_SUBSCRIPTION=y が必要です（prj.conf）");
 	auto client = std::make_shared<Client<ActionT>>();
 	const bool ok = client->start(name);
 

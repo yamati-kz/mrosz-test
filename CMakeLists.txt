@@ -1,11 +1,17 @@
 # mros-z: Zephyr モジュールとしてのビルド定義
 if(CONFIG_MROS_Z)
   zephyr_library()
+  # 機能ごとにファイルを分けている（src/mros_z_internal.h）。使わない機能は、ビルドもしない
   zephyr_library_sources(
-    src/mros_z.c
+    src/mros_z_core.c
+    src/mros_z_string.c
     src/rmw_zenoh_compat.c
     platform/mros_z-platform.cpp
   )
+  zephyr_library_sources_ifdef(CONFIG_MROS_Z_PUBLISHER src/mros_z_publisher.c)
+  zephyr_library_sources_ifdef(CONFIG_MROS_Z_SUBSCRIPTION src/mros_z_subscription.c)
+  zephyr_library_sources_ifdef(CONFIG_MROS_Z_SERVICE src/mros_z_service.c)
+  zephyr_library_sources_ifdef(CONFIG_MROS_Z_CLIENT src/mros_z_client.c)
   zephyr_include_directories(include platform)
 
   zephyr_library_sources_ifdef(CONFIG_MROS_Z_WIFI platform/wifi/wifi.c)
