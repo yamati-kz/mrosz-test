@@ -5,6 +5,7 @@
 #
 #   west init -m https://github.com/mROS-base/mros-z --mr main <ワークスペース>
 #   cd <ワークスペース> && west update
+#   west patch apply   # zenoh-pico に修正を当てる（zephyr/patches.yml）
 manifest:
   remotes:
     - name: zephyrproject-rtos

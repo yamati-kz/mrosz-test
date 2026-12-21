@@ -114,6 +114,7 @@ source ~/zephyrproject/.venv/bin/activate
 mkdir ~/mros-z_ws && cd ~/mros-z_ws
 west init -m https://github.com/yamati-kz/mrosz-test --mr main .   # 本家 mROS-base/mros-z に取り込まれたら、その URL に置き換える
 west update
+west patch apply   # zenoh-pico に修正を当てる（zephyr/patches.yml。理由は下の注）
 west zephyr-export
 pip install -r zephyr/scripts/requirements.txt
 
@@ -126,6 +127,8 @@ west flash -r openocd
 ```
 
 コンソールは ST-LINK の仮想 COM ポート（115200 8N1）。
+
+`west patch apply` は、`west update` で zenoh-pico を取り直した後に毎回実行する。すでに当たっているとエラーで止まる（ツリーは変わらない）。当て直すときは `west patch clean` の後に実行する（zenoh-pico の手元の変更は消える）。今当てているのは、peer モードで、切れた相手の liveliness token が残り、起動し直した ROS 2 ノードがつながらなくなる問題の修正（`zephyr/patches/zenoh-pico/`、本家には未提出）。
 
 ```bash
 picocom -q -b 115200 /dev/ttyACM0   # 終了は Ctrl+A のあと Ctrl+X

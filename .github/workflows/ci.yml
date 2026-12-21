@@ -107,6 +107,10 @@ jobs:
           toolchains: ${{ matrix.toolchain || 'arm-zephyr-eabi' }}
           sdk-version: 1.0.1
 
+      # zephyr/patches.yml の修正を zenoh-pico に当てる
+      - name: Apply patches
+        run: west patch apply
+
       - name: Build ${{ matrix.sample }} (${{ matrix.board || 'nucleo_h743zi' }})
         run: |
           west build -b ${{ matrix.board || 'nucleo_h743zi' }} -p always \
