@@ -189,12 +189,20 @@ NUCLEO-H743ZI2（待ち受ける側、`sub_string`）で確認した。
 | orin の ROS 2 の talker（`ZENOH_CONFIG_OVERRIDE='connect/endpoints=[];listen/endpoints=[];scouting/multicast/enabled=true'`、`ZENOH_ROUTER_CHECK_ATTEMPTS=1`） | ボードを見つけてつながり、39 通すべてを受信した（`Duplicate token id` は出なかった） |
 | 同上に `scouting/multicast/autoconnect_strategy="always"` を足す（2026-12-21、main の分割を取り込んだ後） | 7 回中 7 回、ボードを見つけてつながり、送った 58〜59 通すべてを受信した |
 | ESP32-S3（同上の `pub_string`、2026-12-21、main の分割を取り込んだ後） | 1 回目の scouting で見つけてつながり、H743 が受信した |
+| 同上（2026-12-21、main の `729faf6`） | H743 のリセット 5/5（1〜9 秒で受信に戻る）。orin の talker から 30 分、1,799 通すべてを受信。PC の `z_scout` で 5/5 見つけた |
+| orin の talker を止めて起動し直す（2026-12-21） | 修正前: 0/5。H743 が新しい接続を、つなぐたびに「`Duplicate token id 12`」（エラー -108）で切る。90 秒待っても戻らない。**zenoh-pico に修正を当てた後: 5/5（4 秒で受信に戻る）** |
+| orin の peer を 2 つ（talker と `ros2 topic pub`）時間差でつなぐ（2026-12-21） | 修正前も後も、両方の通信をすべて受信（talker 49 通、`ros2 topic pub` 33/33 通） |
+| ESP32-S3（`pub_string`、`CONFIG_MROS_Z_RANDOM_ENTITY_ID` なし）を、H743 につないだままリセット（2026-12-21） | 修正前 3/3、修正後 5/5 で、受信に戻った（この試験では、番号がぶつかる不具合は出なかった） |
 
-ROS 2 のノードが見つけてつなぐ形は、上の「ROS 2 のノードとボードを直接つなぐ」でボードが listen する形と同じなので、ノードが 2 つ以上（ros2cli の daemon を含む）あると、トークンの不具合で切れる可能性がある（未確認）。
+ROS 2 のノードが見つけてつなぐ形は、上の「ROS 2 のノードとボードを直接つなぐ」でボードが listen する形と同じ。上の表のとおり、ノード 2 つの同時の接続では切れなかった。ros2cli の daemon を含め、もっと多い場合は確認していない。
 
 ### 制限（zenoh-pico 1.10.2）
 
 - 待ち受ける側は、相手の liveliness トークンを、全接続で共通の番号の表に入れ、切断しても消さない（`src/session/liveliness.c`）。番号は起動のたびに 1 から始まるので、`CONFIG_MROS_Z_RANDOM_ENTITY_ID` が無いと、再起動した相手を `Duplicate token id` として毎回切断する
+  - **2026-12-21 から、mros-z は zenoh-pico に修正を当てる**（`zephyr/patches/zenoh-pico/0001-liveliness-scope-remote-tokens-per-peer.patch`、`west update` の後に `west patch apply`）。トークンを（相手, 番号）で持ち、相手が切れたら（read タスクが切断を見つけたとき、lease 切れのとき）、その相手のトークンを取り消す。liveliness の購読者（Client の Server の監視）にも、取り消しとして届く。H743 の FLASH は +128 バイト（`sub_string`、peer）
+  - 修正の後、起動し直した ROS 2 のノードは、つながり直せるようになった（上の表）。`CONFIG_MROS_Z_RANDOM_ENTITY_ID` は、今のまま残す（修正の後のボード同士の試験は、上の表の ESP32-S3 の 5 回だけ）
+  - 下の、ヒープが減る問題も、コード上は同じ修正で直る（切れた相手のトークンを消す）。ヒープの量は、修正の後に測っていない
+  - 本家には、まだ出していない（main も同じ作り。2026-12-21 に確認）
 - 消えないトークンのため、**つなぐ側が再起動するたびに、待ち受ける側のヒープが 728 バイトずつ減る**（publisher 1 つの ESP32-S3 を 50 回リセットして、12,800 → 49,200 バイト）。待ち受ける側（H743、`CONFIG_HEAP_MEM_POOL_SIZE=150000`）で使える総量は、実機で読むと 149,572 バイトだった。計算上は (149,572 − 12,800 − 一時的な増加 約 2,000) ÷ 728 で、約 185 回で使い切る（使い切るまでの試験はしていない）。待ち受ける側を再起動すると戻る。リセットが無ければ、30 分間増えなかった
 - つなぐ側が再起動すると、待ち受ける側は、古い接続が lease で片付くまで（10 秒前後）CPU を使い続け、優先度の低いスレッド（ログの出力など）が動かない。`CONFIG_ZENOH_PICO_RUNTIME_IDLE_READ_TASK_SLEEP` では直らなかった
 - 確認していないこと: 3 台以上の接続、Service / Action / Parameter、分割が要る大きなメッセージ、30 分を超える連続運転、ROS 2 のノードが 2 つ以上あるときの直接の接続、ボードを先に起動したときの直接の接続、Wi-Fi の AP の切断、マルチキャストの通信（UDP の peer）、返事をするボードの Wi-Fi の再接続、相手が複数返事をしたときの選び方
