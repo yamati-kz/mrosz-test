@@ -116,3 +116,20 @@ jobs:
           west build -b ${{ matrix.board || 'nucleo_h743zi' }} -p always \
             mros-z/${{ matrix.dir || 'workspace' }}/${{ matrix.sample }} -- \
             -DROS2_EXAMPLES_DIR=${{ github.workspace }}/ros2_examples ${{ matrix.args }}
+
+  # 全部のジョブの結果を 1 件にまとめる。main のルールで必須にするのは、このジョブだけでよい
+  # （サンプルを足しても、ルールのチェック名を変えなくて済む）。ジョブを足したら needs にも足す。
+  # if: always() が無いと、前のジョブが失敗したときにスキップされ、必須のチェックが成功の扱いになる
+  ci-ok:
+    if: always()
+    needs: [host-test, zephyr-build]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check that all jobs succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            [ "$r" = success ] || exit 1
+          done
