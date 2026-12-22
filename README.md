@@ -128,7 +128,7 @@ west flash -r openocd
 
 コンソールは ST-LINK の仮想 COM ポート（115200 8N1）。
 
-`west patch apply` は、`west update` で zenoh-pico を取り直した後に毎回実行する。すでに当たっているとエラーで止まる（ツリーは変わらない）。当て直すときは `west patch clean` の後に実行する（zenoh-pico の手元の変更は消える）。今当てているのは、peer モードで、切れた相手の liveliness token が残り、起動し直した ROS 2 ノードがつながらなくなる問題の修正（`zephyr/patches/zenoh-pico/`、本家には未提出）。
+`west patch apply` は、`west update` で zenoh-pico を取り直した後に毎回実行する。すでに当たっているとエラーで止まる（ツリーは変わらない）。当て直すときは `west patch clean` の後に実行する（zenoh-pico の手元の変更は消える）。今当てているのは、peer モードで、切れた相手の liveliness token と宣言の記録が残る問題の修正 2 つ（起動し直した ROS 2 ノードがつながらなくなる、相手がつなぎ直すたびにヒープが減る。`zephyr/patches/zenoh-pico/`、本家には未提出）。
 
 ```bash
 picocom -q -b 115200 /dev/ttyACM0   # 終了は Ctrl+A のあと Ctrl+X
