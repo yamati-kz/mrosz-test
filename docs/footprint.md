@@ -50,7 +50,7 @@ mROS Z は、アプリが使う機能の分だけ、mros-z と zenoh-pico のコ
 - application/cdr の encoding は、番号（7）から作る。`CONFIG_ZENOH_PICO_ENCODING_VALUES` を有効にしなくてよい（測ると、サイズは変わらなかった。ENCODING_VALUES を使わない設定にできることが目的）
 - `CONFIG_ZENOH_PICO_MATCHING` は、transient_local のときだけ有効にする（mros-z は matching listener を使わない）
 
-- 宣言（liveliness token、Publisher、Subscriber、Queryable）の送信が zenoh-pico の `_Z_ERR_TRANSPORT_TX_FAILED`（-100）で失敗したときは、待って最大 5 回まで繰り返す（`mros_z_should_retry`）。ESP32-S3（Wi-Fi）で、つないだ直後にまれに起きる。FLASH は約 0.3〜0.5 KB 増える
+- 宣言（liveliness token、Publisher、Subscriber、Queryable）の送信が zenoh-pico の `_Z_ERR_TRANSPORT_TX_FAILED`（-100）で失敗したときは、待って最大 5 回まで繰り返す（`mros_z_should_retry`）。ESP32-S3（Wi-Fi）でつないだ直後にまれに起きていた失敗は、zenoh-pico への修正（0003、[esp32s3.md](esp32s3.md)）で直した。この繰り返しは、ほかの理由の失敗に備えて残している。FLASH は約 0.3〜0.5 KB 増える
 
 ## サイズ
 

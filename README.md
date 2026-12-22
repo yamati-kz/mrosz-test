@@ -6,7 +6,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。rclcpp 互
 
 > 状態（2026-12-22 時点）
 > - **NUCLEO-H743ZI2**: Topic、QoS、Service、Action、Parameter、Executor を実機で確認済み（Parameter には、以前まれに落ちた、原因未特定の問題がある。[既知の問題](#既知の問題)）
-> - **ESP32-S3-DevKitC-1（Wi-Fi）**: 同じ機能の 10 サンプルが、実機でそれぞれ一度は通った。ただし、まれに送信が失敗し続ける問題がある（[既知の問題](#既知の問題)）
+> - **ESP32-S3-DevKitC-1（Wi-Fi）**: 同じ機能の 10 サンプルが、実機でそれぞれ一度は通った。まれに送信が失敗し続ける問題は、原因が分かり、zenoh-pico への修正で直した（[既知の問題](#既知の問題)）
 > - ルータ経由のほか、ルータなしのボード同士の接続、scouting による相手探しにも対応
 
 ## 目次
@@ -78,7 +78,7 @@ mros2-mbed と同じ名前のもの:
 | `pub_twist` | `workspace/pub_twist` | 実機確認済み |
 | `sub_pose` | `workspace/sub_pose` | 実機確認済み |
 | `pub_image` | `workspace/pub_image` | 実機確認済み（mono8、32x24） |
-| `pub_long_string_sub_crc` | `workspace/pub_long_string_sub_crc` | 実機確認済み（4343 バイトの String を分割して publish、orin の `host/sub_long_string_pub_crc.py` が返す CRC32 と一致。`CONFIG_NET_BUF_TX_COUNT=160` が必要） |
+| `pub_long_string_sub_crc` | `workspace/pub_long_string_sub_crc` | 実機確認済み（4343 バイトの String を分割して publish、orin の `host/sub_long_string_pub_crc.py` が返す CRC32 と一致） |
 | `mturtle_teleop` | `workspace/mturtle_teleop` | 実機確認済み（シリアルのキー入力で `/turtle1/cmd_vel` に Twist を publish。orin の標準の `turtlesim` で亀が動くことを確認） |
 | `mturtle_teleop_joy` | - | 作業中（`feature/mturtle-teleop-joy`。main には未収録）。[TODO.md](TODO.md) を参照 |
 | `pub_camera_image` | - | 未対応 |
@@ -100,10 +100,10 @@ ESP32-S3 で一度は通った 10 サンプルは、`echoback_string`、`echorep
 
 | 問題 | 状態 |
 |---|---|
-| ESP32-S3（Wi-Fi）で、まれに起動の後の送信がすべて失敗し続ける（`zenoh err -100`） | `action_client_fibonacci` で 20 回中 2 回（#67）、別の日の試験で 15 回中 2 回。リセットすると、次は通ることが多い。タイミングで起きるとみられ、調べるためのログを足すと再現しなくなる。原因は未特定 |
+| 送信が続くと、TCP の送信が途中で切れ、以後の送信がすべて失敗し続ける（`zenoh err -100`）。ESP32-S3（Wi-Fi）の起動直後にまれに、H743 では約 4 KB の publish で起きた | zenoh-pico に修正（0003）を当てて直した（`west patch apply` が必要。下の「ビルド手順」）。ESP32-S3 の `action_client_fibonacci` は 30 回中 30 回成功（修正前は 28 回中 3 回失敗）。原因は [docs/esp32s3.md](docs/esp32s3.md)。本家には未提出 |
 | Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | zenoh-pico 1.10.2 に移行してからは、`set` 160 回で再現していない。原因は未特定 |
 | マイコンの時計が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | H743 で、500 ms の周期が約 495 ms になる。未対応 |
-| peer のボードで、切れた相手の情報が残る（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)） | zenoh-pico に修正を 2 つ当てて直した（`west patch apply` が必要。下の「ビルド手順」）。本家には未提出 |
+| peer のボードで、切れた相手の情報が残る（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)） | zenoh-pico に修正（0001、0002）を当てて直した（`west patch apply` が必要。下の「ビルド手順」）。本家には未提出 |
 
 ほかの課題（未確認の項目、未対応の機能）は [TODO.md](TODO.md) にある。
 
@@ -171,7 +171,10 @@ west flash -r openocd
 picocom -q -b 115200 /dev/ttyACM0   # 終了は Ctrl+A のあと Ctrl+X
 ```
 
-`west patch apply` は、`west update` で zenoh-pico を取り直した後に毎回実行する。すでに当たっているとエラーで止まる（ツリーは変わらない）。当て直すときは `west patch clean` の後に実行する（zenoh-pico の手元の変更は消える）。今当てているのは、peer モードで、切れた相手の liveliness token と宣言の記録が残る問題の修正 2 つ（起動し直した ROS 2 ノードがつながらなくなる、相手がつなぎ直すたびにヒープが減る。`zephyr/patches/zenoh-pico/`、本家には未提出）。
+`west patch apply` は、`west update` で zenoh-pico を取り直した後に毎回実行する。すでに当たっているとエラーで止まる（ツリーは変わらない）。当て直すときは `west patch clean` の後に実行する（zenoh-pico の手元の変更は消える）。今当てているのは、次の 3 つ（`zephyr/patches/zenoh-pico/`、本家には未提出）。
+
+- 0001、0002: peer モードで、切れた相手の liveliness token と宣言の記録が残る問題の修正（起動し直した ROS 2 ノードがつながらなくなる、相手がつなぎ直すたびにヒープが減る）
+- 0003: TCP の送信が途中までしか受け付けられなかったとき、残りを捨ててしまう問題の修正（接続が切れ、以後の送信がすべて失敗する）
 
 ### 使う機能を選ぶ
 
