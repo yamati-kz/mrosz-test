@@ -73,7 +73,10 @@ west flash -d build_esp32s3_pub --esp-device /dev/ttyUSB0
 - 起動直後に送った最初の 1 件（番号 0）は、H743 にも orin にも届かなかった。受け手とつながる前に送ったためとみられる
 - `node name 'mros_z_node' is ignored` の警告が出るのは、ノード名に `CONFIG_MROS_Z_NODE_NAME`（`esp32s3_node`）を使うため。動作に影響はない
 - 同じ重ね方で、次の 10 サンプルが、実機でそれぞれ一度は通った（2026-12-20〜21、#67）: `echoback_string`、`echoreply_string`、`ros2_talker`、`ros2_listener`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`qos`、`parameter_cpp`。`action_client_fibonacci` と `qos` は、最初は失敗し、やり直して通った。ほかのサンプルは確認していない
-- まれに、起動の後の送信がすべて失敗し続ける（`zenoh err -100`）。`action_client_fibonacci` で 20 回中 2 回（#67）、別の日の試験で 15 回中 2 回。リセットすると、次は通ることが多い。原因は未特定
+- まれに、起動の後の送信がすべて失敗し続ける問題（`zenoh err -100`）があった。2026-12-22 に原因が分かり、zenoh-pico への修正（`zephyr/patches/zenoh-pico/0003-tcp-zephyr-send-all-bytes.patch`）で直した
+  - 原因: 起動直後は宣言を続けて送るので、TCP の送信待ちの上限（送信ウィンドウ。この設定では 40 × 128 ÷ 3 ＝ 1,706 バイト）に届くことがある。このとき Zephyr の `send()` は入る分だけを受け付けるが、zenoh-pico は残りを捨てて -100 を返していた。記録した失敗では、229 バイトのうち 227 バイトだけが受け付けられ、その後に接続が切れて、以後の送信がすべて `ENOTCONN` で失敗した。続きの送信でメッセージの区切りがずれ、ルータが接続を切ったとみられる（ルータ側のログは見ていない）
+  - 修正: 全部受け付けられるまで `send()` を繰り返す
+  - 確認: `action_client_fibonacci` を実機でリセットしながら 30 回動かし、30 回とも成功（修正前は、送信の記録用のコードを足した版で 28 回中 3 回失敗）。上限を 1,280 バイトに下げて起きやすくした設定では、修正前は 2 回とも失敗、修正後は 10 回とも成功（どちらも記録用のコードを足した版）
 
 **うまくいかないとき**
 

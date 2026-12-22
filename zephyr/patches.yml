@@ -28,3 +28,16 @@ patches:
       相手が切れても残り、相手がつなぎ直すたびにヒープが減る問題を直す（0001 の後に当てる）。
       記録を（相手, 番号, 種類）で探し、相手が切れたらその相手の記録を消す。
       本家にはまだ出していない。
+  - path: zenoh-pico/0003-tcp-zephyr-send-all-bytes.patch
+    sha256sum: b6f1ea073e4194b58442ab58514bcd2eb1bad6c4c1865771706319efa866e95d
+    module: modules/lib/zenoh-pico
+    author: yamati-kz
+    email: 135952435+yamati-kz@users.noreply.github.com
+    date: 2026-12-22
+    upstreamable: true
+    apply-command: git apply
+    comments: |
+      Zephyr の TCP で、送信待ちの上限（送信ウィンドウ）に届いて send() が一部しか受け付けなかったとき、
+      残りを捨ててしまい、接続が切れて以後の送信がすべて失敗する問題を直す（0002 の後に当てる）。
+      全部受け付けられるまで send() を繰り返す。
+      本家にはまだ出していない。

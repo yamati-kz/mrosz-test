@@ -13,7 +13,6 @@ mros-z に残っている課題の一覧（2026-12-22 時点）。README、NOTES
 | `mturtle_teleop_joy` の追加 | `feature/mturtle-teleop-joy` に作りかけがある。止めた理由の `abort()`（#42）は、zenoh-pico 1.10.2 への移行後は起きていない（10 Hz の publish を 2 時間、NOTES.md） | 今の main に合わせて PR にする。ジョイスティックの実際の操作（アナログ入力の変化）を実機で確認する |
 | タイマの周期が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | 500 ms の周期が、実時間で約 495 ms。クロック設定が原因とみられる（未確認） | 原因が分かり、500 ms 周期で `ros2 topic hz` が 2.000 Hz（±0.1% 程度）になる |
 | Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | 1.10.2 では、16 周、`set` 160 回で再現しない。原因は未特定 | 原因が分かる。または、下の「2. 実機での確認」の Parameter の条件でも再現しないことを確かめて、扱いを決める |
-| ESP32-S3 で、まれに起動の後の送信がすべて失敗し続ける（`zenoh err -100`） | `action_client_fibonacci` で 20 回中 2 回（#67）、別の日の試験で 15 回中 2 回。TCP の送受信のログを足した版では 42 回で 0 回と、再現しなくなる。タイミングで起きるとみられるが、原因は未特定 | 原因が分かり、直した版で、同じ試験を 30 回くり返して失敗しない |
 
 #26 がまた起きたら、ボードをリセットせずに、[docs/parameter.md](docs/parameter.md) の「落ちた状態を、リセットせずにデバッガから読む」の手順でスタックを読む。
 
@@ -57,6 +56,7 @@ mros-z に残っている課題の一覧（2026-12-22 時点）。README、NOTES
 | `install-zephyr-ubuntu.sh`（[#1](https://github.com/yamati-kz/mrosz-test/issues/1)） | スクリプトが添付されているだけなので、リポジトリに入れるか、閉じるか |
 | zenoh-pico 1.10.2 の `ze_declare_advanced_subscriber` のデッドロック（[docs/qos.md](docs/qos.md)） | 本家に報告するか（未投稿。英語の文案は作成済み）。mros-z では `subscriber_detection` を使わずに避けている。調べた結果は下の「デッドロックの調査結果」 |
 | zenoh-pico 1.10.2 の listen 側が、切断した相手のトークンと宣言の記録を消さない（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)、docs/connection.md の「制限」） | 本家に報告し、修正を出すか（未投稿）。mros-z では、修正を 2 つ当てて直した（`zephyr/patches/zenoh-pico/`、#68、#69）。ヒープが減らないことも実機で確認済み |
+| zenoh-pico 1.10.2 の Zephyr 用の TCP 送信が、途中までしか受け付けられなかったときに残りを捨てる（[docs/esp32s3.md](docs/esp32s3.md)） | 本家に報告し、修正を出すか（未投稿）。mros-z では、修正を当てて直した（`zephyr/patches/zenoh-pico/0003-tcp-zephyr-send-all-bytes.patch`） |
 | zenoh-pico 1.8.0 の fork への修正の提案 | 提案文と patch は `patches/zenoh-pico-1.8.0/` にある（未提出）。提出するか |
 
 ### デッドロックの調査結果（zenoh-pico 1.10.2、2026-12-17）
