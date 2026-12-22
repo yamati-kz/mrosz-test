@@ -72,7 +72,8 @@ west flash -d build_esp32s3_pub --esp-device /dev/ttyUSB0
 
 - 起動直後に送った最初の 1 件（番号 0）は、H743 にも orin にも届かなかった。受け手とつながる前に送ったためとみられる
 - `node name 'mros_z_node' is ignored` の警告が出るのは、ノード名に `CONFIG_MROS_Z_NODE_NAME`（`esp32s3_node`）を使うため。動作に影響はない
-- ほかのサンプルは、ESP32-S3 では確認していない
+- 同じ重ね方で、次の 10 サンプルが、実機でそれぞれ一度は通った（2026-12-20〜21、#67）: `echoback_string`、`echoreply_string`、`ros2_talker`、`ros2_listener`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`qos`、`parameter_cpp`。`action_client_fibonacci` と `qos` は、最初は失敗し、やり直して通った。ほかのサンプルは確認していない
+- まれに、起動の後の送信がすべて失敗し続ける（`zenoh err -100`）。`action_client_fibonacci` で 20 回中 2 回（#67）、別の日の試験で 15 回中 2 回。リセットすると、次は通ることが多い。原因は未特定
 
 **うまくいかないとき**
 
@@ -82,6 +83,6 @@ west flash -d build_esp32s3_pub --esp-device /dev/ttyUSB0
 ### 設定
 
 - `CONFIG_MROS_Z_WIFI=y` にすると、`mros_z_platform_network_connect()` が先に AP へ接続する。切れたときは、ドライバが自動でつなぎ直す設定にした（受信中に切れた場合の復帰は未確認）
-- メモリは、内蔵 RAM だけで動くよう H743 のサンプルより減らした。静的な使用量は 335,416 バイト（DRAM 399,108 バイトの 84%、ヒープ 120,000 バイトを含む）
+- メモリは、内蔵 RAM だけで動くよう H743 のサンプルより減らした。静的な使用量は 335,416 バイト（DRAM 399,108 バイトの 84%、ヒープ 120,000 バイトを含む。2026-12-17 時点）。その後の #67 で、測った 8 サンプルでは約 14 KB 減った（[footprint.md](footprint.md)）
 - フラッシュは 8 MB、PSRAM は使わない設定で、16 MB のボードでもそのまま動いた。容量を合わせるときは、`west build` に `-S espressif-flash-16M` などを付ける（未確認）
 
