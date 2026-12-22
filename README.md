@@ -194,6 +194,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
 | `zephyr-build` | `workspace/` のサンプル 27 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けに、`esp32s3_wifi_sample` を ESP32-S3 向け（Wi-Fi の blob なし、コンパイルの確認だけ）にビルド（Zephyr 4.4.0 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。ビルドの前に `west patch apply` で zenoh-pico に修正を当てる。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `ci-ok` | 上の 2 つの結果を 1 件にまとめる。すべて成功したときだけ成功する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
