@@ -41,3 +41,27 @@ patches:
       残りを捨ててしまい、接続が切れて以後の送信がすべて失敗する問題を直す（0002 の後に当てる）。
       全部受け付けられるまで send() を繰り返す。
       本家にはまだ出していない。
+  - path: zenoh-pico/0004-transport-refused-handshake-is-an-error.patch
+    sha256sum: 2a55bdeea0861f7181a4f28dd2b8fafbfca6a4b86350a419318686432f589764
+    module: modules/lib/zenoh-pico
+    author: yamati-kz
+    email: 135952435+yamati-kz@users.noreply.github.com
+    date: 2026-12-24
+    upstreamable: true
+    apply-command: git apply
+    comments: |
+      つなぎ直しをルータに断られても（同じ ID の古い接続が残っている間）、つながったと扱ってしまう問題を直す
+      （0003 の後に当てる）。断られたときは失敗として扱い、1 秒後に再試行する。
+      本家にはまだ出していない。
+  - path: zenoh-pico/0005-unicast-client-detect-closed-tcp-connection.patch
+    sha256sum: 2632f478689b3f5fc97dacb9996cc19605be8f8c19f7af2ac570ffee02c25a74
+    module: modules/lib/zenoh-pico
+    author: yamati-kz
+    email: 135952435+yamati-kz@users.noreply.github.com
+    date: 2026-12-24
+    upstreamable: true
+    apply-command: git apply
+    comments: |
+      client で、相手が TCP の接続を閉じたことに気付かず、通信が数十秒止まる問題を直す（0004 の後に当てる）。
+      閉じられたら、すぐにセッションを開き直す。
+      本家にはまだ出していない。

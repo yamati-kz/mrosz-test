@@ -1,0 +1,86 @@
+unicast: detect in the client that the remote closed the TCP connection
+
+recv() returns 0 when the remote closed the connection. _z_unicast_peer_read
+(peer mode) already treats that as a closed socket, but _z_unicast_client_read
+ignored it and reported "nothing to read". A client therefore kept a dead
+session until its lease expired or sending a keep alive failed. In the meantime
+z_publisher_put did not report an error on the board where this was seen.
+
+It shows up right after a reconnect. A zenoh router can accept the new link of a
+known ZID into its old transport when that transport is about to expire. In the
+captured case the router closed that transport, and the new link with it, 0.8 s
+later. The client noticed about 35 s after that.
+
+This change makes the read task close and reopen the session, the same way as
+for a CLOSE message. It is limited to TCP links, because a TLS link also returns
+0 when it has nothing to read yet, and to reads with room left in the buffer,
+because recv() with a length of 0 also returns 0. The single-read path (zp_read)
+is unchanged.
+
+Applies to eclipse-zenoh/zenoh-pico 6a881c21 (1.10.2), after
+0004-transport-refused-handshake-is-an-error.patch.
+
+diff --git a/src/transport/unicast/read.c b/src/transport/unicast/read.c
+index 36f7673..42808dc 100644
+--- a/src/transport/unicast/read.c
++++ b/src/transport/unicast/read.c
+@@ -80,11 +80,22 @@ static z_result_t _z_unicast_process_messages(_z_transport_unicast_t *ztu, _z_tr
+     return _Z_RES_OK;
+ }
+ 
+-static bool _z_unicast_client_read(_z_transport_unicast_t *ztu, _z_transport_peer_unicast_t *peer, size_t *to_read) {
++// Reads from the socket into the transport buffer. Returns true if the remote closed the TCP connection, i.e. recv()
++// returned 0 although there was room in the buffer: with a full buffer it returns 0 on an open connection too.
++// Only for TCP: a TLS link also returns 0 when it has nothing to read yet.
++static bool _z_unicast_client_recv(_z_transport_unicast_t *ztu, _z_transport_peer_unicast_t *peer) {
++    bool has_space = _z_zbuf_space_left(&ztu->_common._zbuf) > 0;
++    size_t read_size = _z_link_socket_recv_zbuf(ztu->_common._link, &ztu->_common._zbuf, peer->_socket);
++    return has_space && (read_size == 0) && (ztu->_common._link->_type == _Z_LINK_TYPE_TCP);
++}
++
++static bool _z_unicast_client_read(_z_transport_unicast_t *ztu, _z_transport_peer_unicast_t *peer, size_t *to_read,
++                                   bool *is_closed) {
++    *is_closed = false;
+     switch (ztu->_common._link->_cap._flow) {
+         case Z_LINK_CAP_FLOW_STREAM:
+             if (_z_zbuf_len(&ztu->_common._zbuf) < _Z_MSG_LEN_ENC_SIZE) {
+-                _z_link_socket_recv_zbuf(ztu->_common._link, &ztu->_common._zbuf, peer->_socket);
++                *is_closed = _z_unicast_client_recv(ztu, peer);
+                 if (_z_zbuf_len(&ztu->_common._zbuf) < _Z_MSG_LEN_ENC_SIZE) {
+                     _z_zbuf_compact(&ztu->_common._zbuf);
+                     return false;
+@@ -94,7 +105,7 @@ static bool _z_unicast_client_read(_z_transport_unicast_t *ztu, _z_transport_pee
+             *to_read = _z_read_stream_size(&ztu->_common._zbuf);
+             // Read data
+             if (_z_zbuf_len(&ztu->_common._zbuf) < *to_read) {
+-                _z_link_socket_recv_zbuf(ztu->_common._link, &ztu->_common._zbuf, peer->_socket);
++                *is_closed = _z_unicast_client_recv(ztu, peer);
+                 if (_z_zbuf_len(&ztu->_common._zbuf) < *to_read) {
+                     _z_zbuf_set_rpos(&ztu->_common._zbuf, _z_zbuf_get_rpos(&ztu->_common._zbuf) - _Z_MSG_LEN_ENC_SIZE);
+                     _z_zbuf_compact(&ztu->_common._zbuf);
+@@ -133,8 +144,9 @@ z_result_t _zp_unicast_read(_z_transport_unicast_t *ztu, bool single_read) {
+         // Prepare buffer
+         _z_zbuf_reset(&ztu->_common._zbuf);
+         size_t to_read = 0;
++        bool is_closed = false;
+         // Retrieve data if any
+-        if (_z_unicast_client_read(ztu, curr_peer, &to_read)) {
++        if (_z_unicast_client_read(ztu, curr_peer, &to_read, &is_closed)) {
+             // Process data
+             _Z_RETURN_IF_ERR(_z_unicast_process_messages(ztu, curr_peer, to_read))
+         } else {
+@@ -391,8 +403,13 @@ _z_fut_fn_result_t _zp_unicast_read_task_fn(void *ztu_arg, _z_executor_t *execut
+         _z_transport_peer_unicast_t *curr_peer = _z_transport_peer_unicast_slist_value(ztu->_peers);
+         assert(curr_peer != NULL);
+         size_t to_read = 0;
++        bool is_closed = false;
+         // Retrieve data
+-        if (!_z_unicast_client_read(ztu, curr_peer, &to_read)) {
++        if (!_z_unicast_client_read(ztu, curr_peer, &to_read, &is_closed)) {
++            if (is_closed) {
++                _Z_INFO("Connection closed by the remote, closing session");
++                return _zp_unicast_failed_result(ztu, executor);
++            }
+             // nothing to read
+ #if Z_RUNTIME_IDLE_READ_TASK_SLEEP > 0
+             return _z_fut_fn_result_wake_up_after(Z_RUNTIME_IDLE_READ_TASK_SLEEP);
