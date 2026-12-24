@@ -65,3 +65,15 @@ patches:
       client で、相手が TCP の接続を閉じたことに気付かず、通信が数十秒止まる問題を直す（0004 の後に当てる）。
       閉じられたら、すぐにセッションを開き直す。
       本家にはまだ出していない。
+  - path: zenoh-pico/0006-rx-report-message-larger-than-frag-max-size.patch
+    sha256sum: 0b62ae43ab242369799317fd5a94d303863d4c69d67fc3b2ae11c45b6bbda3c9
+    module: modules/lib/zenoh-pico
+    author: yamati-kz
+    email: 135952435+yamati-kz@users.noreply.github.com
+    date: 2026-12-24
+    upstreamable: true
+    apply-command: git apply
+    comments: |
+      受信したメッセージが上限（CONFIG_ZENOH_PICO_FRAG_MAX_SIZE）を超えて捨てられたとき、何も表示されない問題を直す
+      （0005 の後に当てる）。Zephyr のログに、5 秒に 1 回まで、捨てた件数を付けてエラーを出す。
+      本家にはまだ出していない。
