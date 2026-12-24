@@ -6,8 +6,24 @@ if(CONFIG_MROS_Z)
     src/mros_z_core.c
     src/mros_z_string.c
     src/rmw_zenoh_compat.c
+    src/mros_z_zenoh_hooks.c
     platform/mros_z-platform.cpp
   )
+
+  # zenoh-pico は変更せずに使う。1.10.2 の問題は、次の関数の呼び出しを src/mros_z_zenoh_hooks.c へ回して避ける
+  zephyr_ld_options(
+    -Wl,--wrap=_z_tcp_write
+    -Wl,--wrap=_z_tcp_read
+    -Wl,--wrap=_z_link_recv_t_msg
+    -Wl,--wrap=_zp_unicast_read_task_fn
+    -Wl,--wrap=_z_unicast_handle_transport_message
+  )
+  if(CONFIG_MROS_Z_MODE_PEER)
+    zephyr_ld_options(
+      -Wl,--wrap=_z_handle_network_message
+      -Wl,--wrap=_z_interest_peer_disconnected
+    )
+  endif()
   zephyr_library_sources_ifdef(CONFIG_MROS_Z_PUBLISHER src/mros_z_publisher.c)
   zephyr_library_sources_ifdef(CONFIG_MROS_Z_SUBSCRIPTION src/mros_z_subscription.c)
   zephyr_library_sources_ifdef(CONFIG_MROS_Z_SERVICE src/mros_z_service.c)

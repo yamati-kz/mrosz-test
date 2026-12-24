@@ -1,6 +1,5 @@
-# zenoh-pico に当てる修正（west patch apply で当てる。west update の後に実行する）
-#   west patch apply
-# 書式は zephyr/scripts/schemas/patch-schema.yml を参照
+# 2026-12-24 まで zephyr/patches.yml に置き、west patch apply で当てていた修正の記録。今は当てない（../README.md）
+# 書式は zephyr/scripts/schemas/patch-schema.yml を参照。path は、当時の zephyr/patches/ からの相対
 patches:
   - path: zenoh-pico/0001-liveliness-scope-remote-tokens-per-peer.patch
     sha256sum: abccf618cc400c2285542024d71b3e976d9e79b491f6cbdd5945f8599e6b838d

@@ -53,7 +53,7 @@ tools/hw_sweep.sh <sample> -a '-DEXTRA_CXXFLAGS=-DX={}' -B "LO HI" -r 50   # 成
 
 ## これまでに分かったこと（切り分けの記録）
 
-- `z_publisher_put failed: zenoh err -100`（`TX_FAILED`）が、大きなメッセージ（約 3 KB 以上）や起動直後の送信で出るときは、まず `west patch apply` で zenoh-pico への修正 0003 が当たっているかを確認する。以前は `CONFIG_NET_BUF_TX_COUNT` を 80 から 160 にして避けていたが、修正 0003 を当てれば 80 で通る（`pub_long_string_sub_crc`）。
+- `z_publisher_put failed: zenoh err -100`（`TX_FAILED`）が、大きなメッセージ（約 3 KB 以上）や起動直後の送信で出るときは、まず `src/mros_z_zenoh_hooks.c` の `__wrap__z_tcp_write` がリンクされているかを確認する（zenoh-pico は変更せずに使う）。以前は `CONFIG_NET_BUF_TX_COUNT` を 80 から 160 にして避けていたが、この対応があれば 80 で通る（`pub_long_string_sub_crc`）。
 - 2 KB（zenoh-pico のバッチサイズ）を超えるメッセージは、zenoh-pico が分割して送る。2500 バイトまでは既定の設定で通る。
 - `-DEXTRA_CFLAGS=-DZENOH_DEBUG=1` では、zenoh-pico のログは出なかった。原因の特定には、`hw_sweep.sh` による条件の切り分けが有効だった。
 - orin で ROS 2 の確認をする前に、`ros2 daemon stop` と `RMW_IMPLEMENTATION=rmw_zenoh_cpp` の設定を確認する。
