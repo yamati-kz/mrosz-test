@@ -238,6 +238,23 @@ config MROS_Z_WIFI
 	  the repository and pass it with -DEXTRA_CONF_FILE=<file>. They remain
 	  in plain text in the build directory and in the firmware.
 
+config MROS_Z_CLOCK_CALIBRATION
+	bool "Correct the system timer with the 32.768 kHz crystal (LSE)"
+	depends on SOC_STM32H743XX && CORTEX_M_SYSTICK_64BIT_CYCLE_COUNTER
+	default y if BOARD_NUCLEO_H743ZI
+	select SYSTEM_CLOCK_HW_CYCLES_PER_SEC_RUNTIME_UPDATE
+	help
+	  The 8 MHz clock (HSE) of the NUCLEO-H743ZI2 comes from the ST-LINK,
+	  not from a crystal, and is up to about 1% off. The CPU clock and all
+	  timer periods are off by the same ratio (Issue #20).
+
+	  With this option, the CPU clock is measured against the LSE crystal
+	  in the background (first for 1 second after the boot, then every 10
+	  seconds), and the frequency that the Zephyr system timer uses is
+	  corrected. The CPU clock itself does not change. Uses LPTIM5 and
+	  turns on the LSE. If the LSE does not start, the timer is left as
+	  it is.
+
 config MROS_Z_ZENOH_LEASE_MS
 	int "zenoh-pico transport lease (milliseconds)"
 	default 10000 if MROS_Z_MODE_PEER

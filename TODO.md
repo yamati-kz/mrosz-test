@@ -11,7 +11,6 @@ mros-z に残っている課題の一覧（2026-12-22 時点）。README、NOTES
 | 課題 | 今の状態 | 終わったと言える条件 |
 |---|---|---|
 | `mturtle_teleop_joy` の追加 | `feature/mturtle-teleop-joy` に作りかけがある。止めた理由の `abort()`（#42）は、zenoh-pico 1.10.2 への移行後は起きていない（10 Hz の publish を 2 時間、NOTES.md） | 今の main に合わせて PR にする。ジョイスティックの実際の操作（アナログ入力の変化）を実機で確認する |
-| タイマの周期が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | 500 ms の周期が、実時間で約 495 ms。クロック設定が原因とみられる（未確認） | 原因が分かり、500 ms 周期で `ros2 topic hz` が 2.000 Hz（±0.1% 程度）になる |
 | Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | 1.10.2 では、16 周、`set` 160 回で再現しない。原因は未特定 | 原因が分かる。または、下の「2. 実機での確認」の Parameter の条件でも再現しないことを確かめて、扱いを決める |
 
 #26 がまた起きたら、ボードをリセットせずに、[docs/parameter.md](docs/parameter.md) の「落ちた状態を、リセットせずにデバッガから読む」の手順でスタックを読む。
@@ -27,6 +26,7 @@ mros-z に残っている課題の一覧（2026-12-22 時点）。README、NOTES
 | メッセージ生成 | 上限つきの `string<=N`、`T[<=N]` を含む型の型ハッシュ（`--verify-ros` で確かめる） |
 | ESP32-S3（`workspace/esp32s3_wifi_sample`） | 受信中に AP やルータが切れたあとの復帰、長時間の動作、速い周期や大きなメッセージの publish、送信と受信の同時実行、一度は通った 10 サンプル（docs/esp32s3.md）以外のサンプル、PSRAM の有無。Zenoh のセッションの開き直し（Zephyr の pthread は、静的なスタックを解放しようとするように読める。5 回の開き直しでは異常なし） |
 | ルータの構成 | `rmw_zenohd` の設定を変えた場合の動作 |
+| NUCLEO-H753ZI のタイマの補正 | H743ZI2 と同じく ST-LINK の 8 MHz を使うので、同じずれが出る可能性が高い（未測定）。`CONFIG_MROS_Z_CLOCK_CALIBRATION` の対象に H753 を加え、補正の前後の周期を測る（[docs/clock.md](docs/clock.md)） |
 | ルータなしの接続（[#12](https://github.com/yamati-kz/mrosz-test/issues/12)） | 3 台以上、Service / Action / Parameter、大きなメッセージ、ROS 2 のノード 2 つ以上との直接の接続（1 つなら、ノードが listen、ボードが client で動く）、AP の切断（docs/connection.md の「ルータなしでボード同士をつなぐ」） |
 
 ## 3. まだ対応していない機能

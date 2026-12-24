@@ -102,7 +102,7 @@ ESP32-S3 で一度は通った 10 サンプルは、`echoback_string`、`echorep
 |---|---|
 | 送信が続くと、TCP の送信が途中で切れ、以後の送信がすべて失敗し続ける（`zenoh err -100`）。ESP32-S3（Wi-Fi）の起動直後にまれに、H743 では約 4 KB の publish で起きた | zenoh-pico に修正（0003）を当てて直した（`west patch apply` が必要。下の「ビルド手順」）。ESP32-S3 の `action_client_fibonacci` は 30 回中 30 回成功（修正前は 28 回中 3 回失敗）。原因は [docs/esp32s3.md](docs/esp32s3.md)。本家には未提出 |
 | Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | zenoh-pico 1.10.2 に移行してからは、`set` 160 回で再現していない。原因は未特定 |
-| マイコンの時計が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | H743 で、500 ms の周期が約 495 ms になる。未対応 |
+| NUCLEO-H743ZI2 の時計が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | 水晶（LSE）で 10 秒ごとに測って、タイマの周期を補正するようにした（500 ms 周期が 2.013 Hz → 2.000 Hz）。原因は ST-LINK が出す 8 MHz のずれで、CPU の周波数は約 0.7% 速いまま。[docs/clock.md](docs/clock.md) |
 | peer のボードで、切れた相手の情報が残る（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)） | zenoh-pico に修正（0001、0002）を当てて直した（`west patch apply` が必要。下の「ビルド手順」）。本家には未提出 |
 
 ほかの課題（未確認の項目、未対応の機能）は [TODO.md](TODO.md) にある。
@@ -127,7 +127,7 @@ mros-z/
 ├── Kconfig              # CONFIG_MROS_Z, CONFIG_MROS_Z_LOCATOR など
 ├── west.yml             # Zephyr と zenoh-pico を外から参照（含めない）
 ├── zephyr/              # Zephyr モジュールとしての定義（module.yml）と、zenoh-pico に当てる修正（patches.yml、patches/）
-├── platform/            # 環境に依存する処理（ネットワーク接続。wifi/ は Wi-Fi への接続）
+├── platform/            # 環境に依存する処理（ネットワーク接続。wifi/ は Wi-Fi への接続、stm32/ はタイマの補正）
 ├── include/             # 公開ヘッダ（mros_z の C API、rclcpp 互換、メッセージ型）
 ├── src/                 # mros-z 本体（機能ごとにファイルを分け、使う分だけリンクする。docs/footprint.md）
 ├── msgs/ srvs/ actions/ # ヘッダの生成元（tools/mros_z_gen.py）
@@ -314,6 +314,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | [docs/parameter.md](docs/parameter.md) | Parameter（#18）、既知の問題（#26）、デバッガでの調べ方 |
 | [docs/samples.md](docs/samples.md) | `echoback_string`、`echoreply_string`、`mturtle_teleop` の確認手順 |
 | [docs/footprint.md](docs/footprint.md) | 使う機能だけをリンクする設定（`CONFIG_MROS_Z_PUBLISHER` など）、ソースの分け方、サンプルごとのサイズ |
+| [docs/clock.md](docs/clock.md) | NUCLEO-H743ZI2 のタイマの補正（#20） |
 | [docs/esp32s3.md](docs/esp32s3.md) | ESP32-S3 + Wi-Fi のサンプル（`esp32s3_wifi_sample`） |
 | [docs/initial-checks.md](docs/initial-checks.md) | 初期（2026-12 初旬）の確認結果と、当時の残作業 |
 
