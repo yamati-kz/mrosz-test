@@ -172,12 +172,13 @@ west flash -r openocd
 picocom -q -b 115200 /dev/ttyACM0   # 終了は Ctrl+A のあと Ctrl+X
 ```
 
-`west patch apply` は、`west update` で zenoh-pico を取り直した後に毎回実行する。すでに当たっているとエラーで止まる（ツリーは変わらない）。当て直すときは `west patch clean` の後に実行する（zenoh-pico の手元の変更は消える）。今当てているのは、次の 5 つ（`zephyr/patches/zenoh-pico/`、本家には未提出）。
+`west patch apply` は、`west update` で zenoh-pico を取り直した後に毎回実行する。すでに当たっているとエラーで止まる（ツリーは変わらない）。当て直すときは `west patch clean` の後に実行する（zenoh-pico の手元の変更は消える）。今当てているのは、次の 6 つ（`zephyr/patches/zenoh-pico/`、本家には未提出）。
 
 - 0001、0002: peer モードで、切れた相手の liveliness token と宣言の記録が残る問題の修正（起動し直した ROS 2 ノードがつながらなくなる、相手がつなぎ直すたびにヒープが減る）
 - 0003: TCP の送信が途中までしか受け付けられなかったとき、残りを捨ててしまう問題の修正（接続が切れ、以後の送信がすべて失敗する）
 - 0004: つなぎ直しをルータに断られても、つながったと扱ってしまう問題の修正
 - 0005: ルータが接続を閉じたことに client が気付かず、通信が数十秒止まる問題の修正
+- 0006: 受信したメッセージが上限（`CONFIG_ZENOH_PICO_FRAG_MAX_SIZE`、既定 4096 バイト）を超えて捨てられたとき、エラーを表示する
 
 ### 使う機能を選ぶ
 
