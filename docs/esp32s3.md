@@ -56,7 +56,44 @@ ESP32-S3-DevKitC-1 v1.0（チップのリビジョン v0.1、フラッシュ 16 
 | AP が見つからないとき | 約 2.4 秒ごとにやり直し、60 秒でエラーを出して終わる（リセットするまで接続しない） |
 | メモリ（試験用のビルドで測定） | カーネルのヒープは最大 46,632 バイト（120,000 バイト中）、libc のヒープは最大 928 バイト |
 
-確認していないこと: 受信中に AP やルータが切れたあとの復帰、長時間の連続動作、PSRAM の有無と利用、速い周期や大きなメッセージの publish、送信と受信の同時実行。
+### 負荷と Wi-Fi の切断（2026-12-24）
+
+試験用のアプリ（送受信の周期と大きさを変えられるもの。リポジトリには入れていない）と、orin の `rclpy` の相手役で、通し番号と中身を確かめた。
+
+| 確認したこと | 結果 |
+|---|---|
+| 100 バイトの送信、10〜200 回/秒 | 指定どおり届き、欠落・破損なし（各 8 秒） |
+| 100 バイトの送信、500 回/秒の指定 | 約 149 回/秒に下がる。届いた分に欠落なし。`esp32_wifi: Failed to send packet` が多数出る |
+| 1000 バイトの送信、100 回/秒の指定 | 約 86 回/秒（約 690 kbps）。欠落なし |
+| 4000 バイトの送信、5 回/秒 | 欠落なし |
+| 8000 バイトの送信、10 回/秒の指定 | 約 4.6 回/秒。欠落なし |
+| 12000 バイトの送信、1 回/秒 | 届いた（8 件） |
+| 16000 バイトの送信 | **`abort()` で止まる。** C++ のヒープ（`CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE` = 32 KB）の不足とみられる（未確定） |
+| 100 バイトの受信、200 回/秒 | 1400 件中 1400 件 |
+| 8000 バイトの受信 | **届かない。エラーも出ない。** `CONFIG_ZENOH_PICO_FRAG_MAX_SIZE`（4096）を超えるためとみられる |
+| 送受信を同時に、100 バイトを約 50 回/秒ずつ | 欠落・破損なし（9 秒） |
+| 送受信を同時に、4000 バイトを 5 回/秒ずつ | 欠落・破損なし（9 秒） |
+| 2 時間の連続動作（100 バイトを 10 回/秒ずつ、送受信を同時に） | 送信 72,000 件、受信 72,000 件とも、欠落・破損なし。`abort()`、再起動、送信の失敗は 0 件。カーネルのヒープは約 48 KB のまま増えず、最大 59,116 バイト（120,000 バイト中） |
+| Wi-Fi の切断 5 秒 | 約 7 秒で復帰。欠落なし（TCP の接続が残る） |
+| Wi-Fi の切断 15 秒 | 送信は約 22 秒で復帰 |
+| Wi-Fi の切断 30 秒（12 回） | 12 回とも、切れてから 55〜63 秒で復帰。その間のメッセージは届かない |
+| Wi-Fi の切断 90 秒 | 切れてから約 98 秒で復帰 |
+
+- 切断は、ボードの側で `esp_wifi_disconnect()` を呼んで作った。AP の電源を切る試験はしていない
+- **30 秒以上の切断から戻るには、切れてから最大で約 60 秒かかる。** ルータは切れた相手の接続を lease（60 秒）が切れるまで残し、その間は同じボードのつなぎ直しを断るため（`max_links: 1`）
+- `CONFIG_MROS_Z_ZENOH_LEASE_MS` を短くして早めることはできない。ルータの keepalive は 30 秒ごとなので、短くすると何もなくても切れる（[connection.md](connection.md)）
+- 切れている間は、`publish()` が最大で約 10 秒戻らないことがある
+
+**つなぎ直しの不具合（修正済み）**
+
+30 秒の切断のあと、一度つながってから、エラーを出さずに送受信が止まることがあった。zenoh-pico の 2 つの問題が原因で、修正（0004、0005）を当てて直した。
+
+1. ルータに断られても、つながったと扱っていた（0004）
+2. 期限切れの直前に、ルータが新しい接続を古い接続に加えることがある。古い接続と一緒に閉じられるが、client はそれに気付かず、記録した例では約 35 秒止まった（0005）
+
+確認: 30 秒の切断 10 回で、2 の場面が 3 回起き、3 回とも閉じられた直後につなぎ直した。不要なつなぎ直しはなかった。
+
+確認していないこと: AP の電源断、PSRAM の有無と利用。
 
 ### ESP32-S3 から publish する
 
@@ -72,7 +109,8 @@ west flash -d build_esp32s3_pub --esp-device /dev/ttyUSB0
 
 - 起動直後に送った最初の 1 件（番号 0）は、H743 にも orin にも届かなかった。受け手とつながる前に送ったためとみられる
 - `node name 'mros_z_node' is ignored` の警告が出るのは、ノード名に `CONFIG_MROS_Z_NODE_NAME`（`esp32s3_node`）を使うため。動作に影響はない
-- 同じ重ね方で、次の 10 サンプルが、実機でそれぞれ一度は通った（2026-12-20〜21、#67）: `echoback_string`、`echoreply_string`、`ros2_talker`、`ros2_listener`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`qos`、`parameter_cpp`。`action_client_fibonacci` と `qos` は、最初は失敗し、やり直して通った。ほかのサンプルは確認していない
+- 同じ重ね方で、次の 10 サンプルが、実機でそれぞれ一度は通った（2026-12-20〜21、#67）: `echoback_string`、`echoreply_string`、`ros2_talker`、`ros2_listener`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`qos`、`parameter_cpp`。`action_client_fibonacci` と `qos` は、最初は失敗し、やり直して通った
+- 残りの 16 サンプルも、実機でそれぞれ一度は通った（2026-12-24、修正 0004・0005 を当てる前）: `cpp_check`、`sub_string`、`pub_float32`、`sub_uint16`、`pub_twist`、`sub_pose`、`pub_image`、`pub_imu`、`sub_imu`、`executor`、`multi_threaded_executor`、`echoreply_wstring`（7 件中 7 件）、`pub_long_string_sub_crc`（4343 バイト、CRC の一致 31 件）、`mturtle_teleop`、`ros2_action_server`、`ros2_action_server_not_composable`。`mturtle_teleop_joy` は対象外（作りかけ）
 - まれに、起動の後の送信がすべて失敗し続ける問題（`zenoh err -100`）があった。2026-12-22 に原因が分かり、zenoh-pico への修正（`zephyr/patches/zenoh-pico/0003-tcp-zephyr-send-all-bytes.patch`）で直した
   - 原因: 起動直後は宣言を続けて送るので、TCP の送信待ちの上限（送信ウィンドウ。この設定では 40 × 128 ÷ 3 ＝ 1,706 バイト）に届くことがある。このとき Zephyr の `send()` は入る分だけを受け付けるが、zenoh-pico は残りを捨てて -100 を返していた。記録した失敗では、229 バイトのうち 227 バイトだけが受け付けられ、その後に接続が切れて、以後の送信がすべて `ENOTCONN` で失敗した。続きの送信でメッセージの区切りがずれ、ルータが接続を切ったとみられる（ルータ側のログは見ていない）
   - 修正: 全部受け付けられるまで `send()` を繰り返す
@@ -86,7 +124,7 @@ west flash -d build_esp32s3_pub --esp-device /dev/ttyUSB0
 ### 設定
 
 - IP アドレスは DHCP で受け取る。ボード側で固定するときは、`CONFIG_MROS_Z_IPV4_ADDR` を使う（[network.md](network.md)）
-- `CONFIG_MROS_Z_WIFI=y` にすると、`mros_z_platform_network_connect()` が先に AP へ接続する。切れたときは、ドライバが自動でつなぎ直す設定にした（受信中に切れた場合の復帰は未確認）
+- `CONFIG_MROS_Z_WIFI=y` にすると、`mros_z_platform_network_connect()` が先に AP へ接続する。切れたときは、ドライバが自動でつなぎ直す設定にした（試験では、切断と再接続をアプリから呼んだ。AP が消えたときの自動の再接続は未確認）
 - メモリは、内蔵 RAM だけで動くよう H743 のサンプルより減らした。静的な使用量は 335,416 バイト（DRAM 399,108 バイトの 84%、ヒープ 120,000 バイトを含む。2026-12-17 時点）。その後の #67 で、測った 8 サンプルでは約 14 KB 減った（[footprint.md](footprint.md)）
 - フラッシュは 8 MB、PSRAM は使わない設定で、16 MB のボードでもそのまま動いた。容量を合わせるときは、`west build` に `-S espressif-flash-16M` などを付ける（未確認）
 

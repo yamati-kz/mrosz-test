@@ -1,6 +1,6 @@
 # 今後の課題
 
-mros-z に残っている課題の一覧（2026-12-22 時点）。README、NOTES.md、Issue に分かれていたものを、ここに集めた。
+mros-z に残っている課題の一覧（2026-12-24 時点）。README、NOTES.md、Issue に分かれていたものを、ここに集めた。
 
 - 詳しい内容は、リンク先（Issue、README、NOTES.md）を正とする。ここには要点と、終わったと言える条件だけを書く
 - 終わった課題は、結果を README か NOTES.md に書いてから、この一覧から消す
@@ -10,7 +10,6 @@ mros-z に残っている課題の一覧（2026-12-22 時点）。README、NOTES
 
 | 課題 | 今の状態 | 終わったと言える条件 |
 |---|---|---|
-| `mturtle_teleop_joy` の追加 | `feature/mturtle-teleop-joy` に作りかけがある。止めた理由の `abort()`（#42）は、zenoh-pico 1.10.2 への移行後は起きていない（10 Hz の publish を 2 時間、NOTES.md） | 今の main に合わせて PR にする。ジョイスティックの実際の操作（アナログ入力の変化）を実機で確認する |
 | Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | 1.10.2 では、16 周、`set` 160 回で再現しない。原因は未特定 | 原因が分かる。または、下の「2. 実機での確認」の Parameter の条件でも再現しないことを確かめて、扱いを決める |
 
 #26 がまた起きたら、ボードをリセットせずに、[docs/parameter.md](docs/parameter.md) の「落ちた状態を、リセットせずにデバッガから読む」の手順でスタックを読む。
@@ -24,7 +23,7 @@ mros-z に残っている課題の一覧（2026-12-22 時点）。README、NOTES
 | Action Client | 何分もかかる Goal（確認は約 14 秒まで）。結果待ちの時間切れを既定の 10 秒にした場合の失敗（#29） |
 | 大きなメッセージ | 大きい画像（`Image` の確認は 768 バイトまで。`String` は 4343 バイトまで） |
 | メッセージ生成 | 上限つきの `string<=N`、`T[<=N]` を含む型の型ハッシュ（`--verify-ros` で確かめる） |
-| ESP32-S3（`workspace/esp32s3_wifi_sample`） | 受信中に AP やルータが切れたあとの復帰、長時間の動作、速い周期や大きなメッセージの publish、送信と受信の同時実行、一度は通った 10 サンプル（docs/esp32s3.md）以外のサンプル、PSRAM の有無。Zenoh のセッションの開き直し（Zephyr の pthread は、静的なスタックを解放しようとするように読める。5 回の開き直しでは異常なし） |
+| ESP32-S3（`workspace/esp32s3_wifi_sample`） | AP の電源断とルータの再起動からの復帰、2 時間を超える連続動作、16000 バイトの publish で `abort()` する原因（C++ のヒープ不足とみられる）、4096 バイトを超える受信（今はエラーを出さずに捨てる）、PSRAM の有無。Zenoh のセッションの開き直し（Zephyr の pthread は、静的なスタックを解放しようとするように読める。5 回の開き直しでは異常なし） |
 | ルータの構成 | `rmw_zenohd` の設定を変えた場合の動作 |
 | NUCLEO-H753ZI のタイマの補正 | H743ZI2 と同じく ST-LINK の 8 MHz を使うので、同じずれが出る可能性が高い（未測定）。`CONFIG_MROS_Z_CLOCK_CALIBRATION` の対象に H753 を加え、補正の前後の周期を測る（[docs/clock.md](docs/clock.md)） |
 | ルータなしの接続（[#12](https://github.com/yamati-kz/mrosz-test/issues/12)） | 3 台以上、Service / Action / Parameter、大きなメッセージ、ROS 2 のノード 2 つ以上との直接の接続（1 つなら、ノードが listen、ボードが client で動く）、AP の切断（docs/connection.md の「ルータなしでボード同士をつなぐ」） |
@@ -44,7 +43,7 @@ mros-z に残っている課題の一覧（2026-12-22 時点）。README、NOTES
 
 ## 4. 移植と最適化
 
-- ESP32、Raspberry Pi Pico などの他のボードへの対応（確認済みは NUCLEO-H743ZI2 と、ESP32-S3-DevKitC-1 の 10 サンプル）。mros2-esp32 の `m5stack_sample` も、このときに扱う
+- ESP32、Raspberry Pi Pico などの他のボードへの対応（確認済みは NUCLEO-H743ZI2 と、ESP32-S3-DevKitC-1）。mros2-esp32 の `m5stack_sample` も、このときに扱う
 - ROM / RAM の使用量の削減の続き（libc のヒープ 64 KB の調整を含む）。2026-12-20 に、Service の共通部分のまとめ、CDR の読み書きの共通化、client で zenoh-pico の peer を外すことで、FLASH を 27 サンプルすべてで減らした（H743 で 3.1〜3.4 KB、`parameter_cpp` は 8.0 KB）。続けて、使う機能だけをリンクするようにし（#67）、H743 で FLASH を 49〜60 KB、RAM を約 14 KB 減らした（docs/footprint.md）
 
 ## 5. 方針を決める必要があるもの
@@ -57,6 +56,7 @@ mros-z に残っている課題の一覧（2026-12-22 時点）。README、NOTES
 | zenoh-pico 1.10.2 の `ze_declare_advanced_subscriber` のデッドロック（[docs/qos.md](docs/qos.md)） | 本家に報告するか（未投稿。英語の文案は作成済み）。mros-z では `subscriber_detection` を使わずに避けている。調べた結果は下の「デッドロックの調査結果」 |
 | zenoh-pico 1.10.2 の listen 側が、切断した相手のトークンと宣言の記録を消さない（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)、docs/connection.md の「制限」） | 本家に報告し、修正を出すか（未投稿）。mros-z では、修正を 2 つ当てて直した（`zephyr/patches/zenoh-pico/`、#68、#69）。ヒープが減らないことも実機で確認済み |
 | zenoh-pico 1.10.2 の Zephyr 用の TCP 送信が、途中までしか受け付けられなかったときに残りを捨てる（[docs/esp32s3.md](docs/esp32s3.md)） | 本家に報告し、修正を出すか（未投稿）。mros-z では、修正を当てて直した（`zephyr/patches/zenoh-pico/0003-tcp-zephyr-send-all-bytes.patch`） |
+| zenoh-pico 1.10.2 の client が、つなぎ直しを断られたことと、相手に TCP の接続を閉じられたことに気付かない（[docs/esp32s3.md](docs/esp32s3.md)） | 本家に報告し、修正を出すか（未投稿）。mros-z では、修正を 2 つ当てて直した（`zephyr/patches/zenoh-pico/` の 0004、0005） |
 | zenoh-pico 1.8.0 の fork への修正の提案 | 提案文と patch は `patches/zenoh-pico-1.8.0/` にある（未提出）。提出するか |
 
 ### デッドロックの調査結果（zenoh-pico 1.10.2、2026-12-17）
@@ -77,7 +77,15 @@ mros-z に残っている課題の一覧（2026-12-22 時点）。README、NOTES
 - 文案、差分、ログは、リポジトリには入れていない（ビルド用 PC の `~/mros-z_ws/notes_logs/qos_20261216/`）
 - zenoh-pico を更新するときは、この問題が直っているかを確かめる。直っていれば、`src/mros_z_subscription.c` の回避策を外せる
 
-## 6. 直さずに、使い方で避けているもの
+## 6. 優先順位が最も低いもの
+
+ほかの課題が片付いてから進める。
+
+| 課題 | 今の状態 | 終わったと言える条件 |
+|---|---|---|
+| `mturtle_teleop_joy` の追加 | `feature/mturtle-teleop-joy` に作りかけがある。止めた理由の `abort()`（#42）は、zenoh-pico 1.10.2 への移行後は起きていない（10 Hz の publish を 2 時間、NOTES.md） | 今の main に合わせて PR にする。ジョイスティックの実際の操作（アナログ入力の変化）を実機で確認する |
+
+## 7. 直さずに、使い方で避けているもの
 
 課題として作業する予定はないが、知らないと困るもの。
 

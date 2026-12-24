@@ -6,7 +6,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。rclcpp 互
 
 > 状態（2026-12-22 時点）
 > - **NUCLEO-H743ZI2**: Topic、QoS、Service、Action、Parameter、Executor を実機で確認済み（Parameter には、以前まれに落ちた、原因未特定の問題がある。[既知の問題](#既知の問題)）
-> - **ESP32-S3-DevKitC-1（Wi-Fi）**: 同じ機能の 10 サンプルが、実機でそれぞれ一度は通った。まれに送信が失敗し続ける問題は、原因が分かり、zenoh-pico への修正で直した（[既知の問題](#既知の問題)）
+> - **ESP32-S3-DevKitC-1（Wi-Fi）**: `mturtle_teleop_joy`（作りかけ）を除くすべてのサンプルが、実機でそれぞれ一度は通った。送受信の 2 時間の連続動作と、Wi-Fi が切れた後の復帰も確認した。まれに送信が失敗し続ける問題は、原因が分かり、zenoh-pico への修正で直した（[既知の問題](#既知の問題)）
 > - ルータ経由のほか、ルータなしのボード同士の接続、scouting による相手探しにも対応
 
 ## 目次
@@ -94,13 +94,14 @@ mros-z だけのもの:
 | ESP32-S3 | `esp32s3_wifi_sample`（Wi-Fi の設定は、ほかのサンプルにも重ねて使う。[docs/esp32s3.md](docs/esp32s3.md)） |
 | その他 | `cpp_check`（C++ のビルドの確認だけ） |
 
-ESP32-S3 で一度は通った 10 サンプルは、`echoback_string`、`echoreply_string`、`ros2_talker`、`ros2_listener`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`qos`、`parameter_cpp`。このうち `action_client_fibonacci` と `qos` は、最初は失敗し、やり直して通った（#67）。mros2-esp32 だけにある `m5stack_sample`（M5Stack 向け）は未対応。
+ESP32-S3 では、`mturtle_teleop_joy`（作りかけ）を除くすべてのサンプルが、それぞれ一度は通った（一覧は [docs/esp32s3.md](docs/esp32s3.md)）。このうち `action_client_fibonacci` と `qos` は、最初は失敗し、やり直して通った（#67）。mros2-esp32 だけにある `m5stack_sample`（M5Stack 向け）は未対応。
 
 ### 既知の問題
 
 | 問題 | 状態 |
 |---|---|
 | 送信が続くと、TCP の送信が途中で切れ、以後の送信がすべて失敗し続ける（`zenoh err -100`）。ESP32-S3（Wi-Fi）の起動直後にまれに、H743 では約 4 KB の publish で起きた | zenoh-pico に修正（0003）を当てて直した（`west patch apply` が必要。下の「ビルド手順」）。ESP32-S3 の `action_client_fibonacci` は 30 回中 30 回成功（修正前は 28 回中 3 回失敗）。原因は [docs/esp32s3.md](docs/esp32s3.md)。本家には未提出 |
+| ESP32-S3（Wi-Fi）が 30 秒切れると、つなぎ直したあとに送受信が止まることがある | zenoh-pico に修正（0004、0005）を当てて直した（`west patch apply` が必要。下の「ビルド手順」）。復帰には、切れてから最大で約 60 秒かかる。[docs/esp32s3.md](docs/esp32s3.md) |
 | Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | zenoh-pico 1.10.2 に移行してからは、`set` 160 回で再現していない。原因は未特定 |
 | NUCLEO-H743ZI2 の時計が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | 水晶（LSE）で 10 秒ごとに測って、タイマの周期を補正するようにした（500 ms 周期が 2.013 Hz → 2.000 Hz）。原因は ST-LINK が出す 8 MHz のずれで、CPU の周波数は約 0.7% 速いまま。[docs/clock.md](docs/clock.md) |
 | peer のボードで、切れた相手の情報が残る（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)） | zenoh-pico に修正（0001、0002）を当てて直した（`west patch apply` が必要。下の「ビルド手順」）。本家には未提出 |
@@ -171,10 +172,12 @@ west flash -r openocd
 picocom -q -b 115200 /dev/ttyACM0   # 終了は Ctrl+A のあと Ctrl+X
 ```
 
-`west patch apply` は、`west update` で zenoh-pico を取り直した後に毎回実行する。すでに当たっているとエラーで止まる（ツリーは変わらない）。当て直すときは `west patch clean` の後に実行する（zenoh-pico の手元の変更は消える）。今当てているのは、次の 3 つ（`zephyr/patches/zenoh-pico/`、本家には未提出）。
+`west patch apply` は、`west update` で zenoh-pico を取り直した後に毎回実行する。すでに当たっているとエラーで止まる（ツリーは変わらない）。当て直すときは `west patch clean` の後に実行する（zenoh-pico の手元の変更は消える）。今当てているのは、次の 5 つ（`zephyr/patches/zenoh-pico/`、本家には未提出）。
 
 - 0001、0002: peer モードで、切れた相手の liveliness token と宣言の記録が残る問題の修正（起動し直した ROS 2 ノードがつながらなくなる、相手がつなぎ直すたびにヒープが減る）
 - 0003: TCP の送信が途中までしか受け付けられなかったとき、残りを捨ててしまう問題の修正（接続が切れ、以後の送信がすべて失敗する）
+- 0004: つなぎ直しをルータに断られても、つながったと扱ってしまう問題の修正
+- 0005: ルータが接続を閉じたことに client が気付かず、通信が数十秒止まる問題の修正
 
 ### 使う機能を選ぶ
 
