@@ -1,0 +1,26 @@
+diff --git a/src/transport/multicast/rx.c b/src/transport/multicast/rx.c
+index 1ec0c44..8d6bc41 100644
+--- a/src/transport/multicast/rx.c
++++ b/src/transport/multicast/rx.c
+@@ -322,7 +322,7 @@ static z_result_t _z_multicast_handle_fragment_inner(_z_transport_multicast_t *z
+     if (!_Z_HAS_FLAG(header, _Z_FLAG_T_FRAGMENT_M)) {
+         // Drop message if it exceeds the fragmentation size
+         if (*dbuf_state == _Z_DBUF_STATE_OVERFLOW) {
+-            _Z_INFO("Fragment dropped because defragmentation buffer has overflown");
++            _Z_ERROR("Message dropped because it is larger than Z_FRAG_MAX_SIZE (%zu bytes)", (size_t)Z_FRAG_MAX_SIZE);
+             _z_wbuf_clear(dbuf);
+             *dbuf_state = _Z_DBUF_STATE_NULL;
+             return _Z_RES_OK;
+diff --git a/src/transport/unicast/rx.c b/src/transport/unicast/rx.c
+index 9ed1080..96fb4d9 100644
+--- a/src/transport/unicast/rx.c
++++ b/src/transport/unicast/rx.c
+@@ -226,7 +226,7 @@ static z_result_t _z_unicast_handle_fragment_inner(_z_transport_unicast_t *ztu,
+     if (!_Z_HAS_FLAG(header, _Z_FLAG_T_FRAGMENT_M)) {
+         // Drop message if it exceeds the fragmentation size
+         if (*dbuf_state == _Z_DBUF_STATE_OVERFLOW) {
+-            _Z_INFO("Fragment dropped because defragmentation buffer has overflown");
++            _Z_ERROR("Message dropped because it is larger than Z_FRAG_MAX_SIZE (%zu bytes)", (size_t)Z_FRAG_MAX_SIZE);
+             _z_wbuf_clear(dbuf);
+             *dbuf_state = _Z_DBUF_STATE_NULL;
+             return _Z_RES_OK;

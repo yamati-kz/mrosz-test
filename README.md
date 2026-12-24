@@ -100,11 +100,11 @@ ESP32-S3 では、`mturtle_teleop_joy`（作りかけ）を除くすべてのサ
 
 | 問題 | 状態 |
 |---|---|
-| 送信が続くと、TCP の送信が途中で切れ、以後の送信がすべて失敗し続ける（`zenoh err -100`）。ESP32-S3（Wi-Fi）の起動直後にまれに、H743 では約 4 KB の publish で起きた | zenoh-pico に修正（0003）を当てて直した（`west patch apply` が必要。下の「ビルド手順」）。ESP32-S3 の `action_client_fibonacci` は 30 回中 30 回成功（修正前は 28 回中 3 回失敗）。原因は [docs/esp32s3.md](docs/esp32s3.md)。本家には未提出 |
-| ESP32-S3（Wi-Fi）が 30 秒切れると、つなぎ直したあとに送受信が止まることがある | zenoh-pico に修正（0004、0005）を当てて直した（`west patch apply` が必要。下の「ビルド手順」）。復帰には、切れてから最大で約 60 秒かかる。[docs/esp32s3.md](docs/esp32s3.md) |
+| 送信が続くと、TCP の送信が途中で切れ、以後の送信がすべて失敗し続ける（`zenoh err -100`）。ESP32-S3（Wi-Fi）の起動直後にまれに、H743 では約 4 KB の publish で起きた | mROS Z の側で直した（下の「ビルド手順」）。ESP32-S3 の `action_client_fibonacci` は 30 回中 30 回成功（修正前は 28 回中 3 回失敗）。原因は [docs/esp32s3.md](docs/esp32s3.md) |
+| ESP32-S3（Wi-Fi）が 30 秒切れると、つなぎ直したあとに送受信が止まることがある | mROS Z の側で直した（下の「ビルド手順」）。復帰には、切れてから最大で約 60 秒かかる。[docs/esp32s3.md](docs/esp32s3.md) |
 | Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | zenoh-pico 1.10.2 に移行してからは、`set` 160 回で再現していない。原因は未特定 |
 | NUCLEO-H743ZI2 の時計が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | 水晶（LSE）で 10 秒ごとに測って、タイマの周期を補正するようにした（500 ms 周期が 2.013 Hz → 2.000 Hz）。原因は ST-LINK が出す 8 MHz のずれで、CPU の周波数は約 0.7% 速いまま。[docs/clock.md](docs/clock.md) |
-| peer のボードで、切れた相手の情報が残る（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)） | zenoh-pico に修正（0001、0002）を当てて直した（`west patch apply` が必要。下の「ビルド手順」）。本家には未提出 |
+| peer のボードで、切れた相手の情報が残る（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)） | mROS Z の側で直した（下の「ビルド手順」） |
 
 ほかの課題（未確認の項目、未対応の機能）は [TODO.md](TODO.md) にある。
 
@@ -127,7 +127,7 @@ mros-z/
 ├── CMakeLists.txt       # Zephyr モジュールのビルド定義
 ├── Kconfig              # CONFIG_MROS_Z, CONFIG_MROS_Z_LOCATOR など
 ├── west.yml             # Zephyr と zenoh-pico を外から参照（含めない）
-├── zephyr/              # Zephyr モジュールとしての定義（module.yml）と、zenoh-pico に当てる修正（patches.yml、patches/）
+├── zephyr/              # Zephyr モジュールとしての定義（module.yml）
 ├── platform/            # 環境に依存する処理（ネットワーク接続。wifi/ は Wi-Fi への接続、stm32/ はタイマの補正）
 ├── include/             # 公開ヘッダ（mros_z の C API、rclcpp 互換、メッセージ型）
 ├── src/                 # mros-z 本体（機能ごとにファイルを分け、使う分だけリンクする。docs/footprint.md）
@@ -154,7 +154,6 @@ source ~/zephyrproject/.venv/bin/activate
 mkdir ~/mros-z_ws && cd ~/mros-z_ws
 west init -m https://github.com/yamati-kz/mrosz-test --mr main .   # 本家 mROS-base/mros-z に取り込まれたら、その URL に置き換える
 west update
-west patch apply   # zenoh-pico に修正を当てる（zephyr/patches.yml。理由は下の注）
 west zephyr-export
 pip install -r zephyr/scripts/requirements.txt
 
@@ -172,13 +171,19 @@ west flash -r openocd
 picocom -q -b 115200 /dev/ttyACM0   # 終了は Ctrl+A のあと Ctrl+X
 ```
 
-`west patch apply` は、`west update` で zenoh-pico を取り直した後に毎回実行する。すでに当たっているとエラーで止まる（ツリーは変わらない）。当て直すときは `west patch clean` の後に実行する（zenoh-pico の手元の変更は消える）。今当てているのは、次の 6 つ（`zephyr/patches/zenoh-pico/`、本家には未提出）。
+zenoh-pico は、本家の 1.10.2 を変更せずに使う。1.10.2 の次の問題は、[src/mros_z_zenoh_hooks.c](src/mros_z_zenoh_hooks.c) で避けている（リンカの `--wrap` で、zenoh-pico の一部の関数の呼び出しを mROS Z の関数へ回す）。zenoh-pico の内部の関数を使うので、1.10.2 以外の版ではビルドが止まる。本家の状況と PR 案は [patches/zenoh-pico-1.10.2/](patches/zenoh-pico-1.10.2/README.md) にある。
 
-- 0001、0002: peer モードで、切れた相手の liveliness token と宣言の記録が残る問題の修正（起動し直した ROS 2 ノードがつながらなくなる、相手がつなぎ直すたびにヒープが減る）
-- 0003: TCP の送信が途中までしか受け付けられなかったとき、残りを捨ててしまう問題の修正（接続が切れ、以後の送信がすべて失敗する）
-- 0004: つなぎ直しをルータに断られても、つながったと扱ってしまう問題の修正
-- 0005: ルータが接続を閉じたことに client が気付かず、通信が数十秒止まる問題の修正
-- 0006: 受信したメッセージが上限（`CONFIG_ZENOH_PICO_FRAG_MAX_SIZE`、既定 4096 バイト）を超えて捨てられたとき、エラーを表示する
+- peer モードで、切れた相手の liveliness token と宣言の記録が残る（起動し直した ROS 2 ノードがつながらなくなる、相手がつなぎ直すたびにヒープが減る）
+- TCP の送信が途中までしか受け付けられなかったとき、残りが捨てられる（接続が切れ、以後の送信がすべて失敗する）
+- つなぎ直しをルータに断られても、つながったと扱われる
+- ルータが接続を閉じたことに client が気付かず、通信が数十秒止まる
+- 受信したメッセージが上限（`CONFIG_ZENOH_PICO_FRAG_MAX_SIZE`、既定 4096 バイト）を超えて捨てられても、何も表示されない（mROS Z がエラーを表示する。マルチキャストの受信は対象外）
+
+2026-12-24 までに `west patch apply` を実行したワークスペースでは、zenoh-pico に修正が残っている。次のコマンドで本家のままに戻す（zenoh-pico の手元の変更は消える）。
+
+```bash
+git -C modules/lib/zenoh-pico checkout -- .
+```
 
 ### 使う機能を選ぶ
 
@@ -200,7 +205,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` のサンプル 27 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けに、`esp32s3_wifi_sample` を ESP32-S3 向け（Wi-Fi の blob なし、コンパイルの確認だけ）にビルド（Zephyr 4.4.0 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。ビルドの前に `west patch apply` で zenoh-pico に修正を当てる。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` のサンプル 27 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けに、`esp32s3_wifi_sample` を ESP32-S3 向け（Wi-Fi の blob なし、コンパイルの確認だけ）にビルド（Zephyr 4.4.0 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -225,7 +230,7 @@ Zenoh 関連のバージョン:
 
 | 側 | 項目 | バージョン |
 |---|---|---|
-| マイコン | zenoh-pico | 1.10.2（本家 eclipse-zenoh/zenoh-pico、コミット `6a881c2`）に、`zephyr/patches/zenoh-pico/` の修正を当てたもの。2026-12-15 までは fork（takasehideki/zenoh-pico の `1.8.0_patch`、`1193d97`）の 1.8.0 |
+| マイコン | zenoh-pico | 1.10.2（本家 eclipse-zenoh/zenoh-pico、コミット `6a881c2`）。変更せずに使う。2026-12-15 までは fork（takasehideki/zenoh-pico の `1.8.0_patch`、`1193d97`）の 1.8.0 |
 | ROS 2（orin） | zenoh-c | 1.10.1 |
 | ROS 2（orin） | `ros-jazzy-rmw-zenoh-cpp`（ルータ `rmw_zenohd` を含む） | `0.2.13-1noble.20261105.104459` |
 | ROS 2（orin） | `ros-jazzy-zenoh-cpp-vendor` | `0.2.13-1noble.20261104.160025` |
@@ -326,6 +331,6 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 ## 関連ファイル
 
 - [TODO.md](TODO.md): 残っている課題の一覧（優先度つき）
-- [zephyr/patches.yml](zephyr/patches.yml): zenoh-pico に当てる修正の一覧
+- [patches/zenoh-pico-1.10.2/](patches/zenoh-pico-1.10.2/README.md): zenoh-pico 1.10.2 の問題と、本家への PR 案
 - [NOTES.md](NOTES.md): lease、zenoh-pico 1.10.2 への移行などの調査ログ
 - [CLAUDE.md](CLAUDE.md): ビルド用 PC での実機テスト手順（`tools/hw_test.sh`）

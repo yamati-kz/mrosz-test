@@ -86,7 +86,7 @@ ESP32-S3-DevKitC-1 v1.0（チップのリビジョン v0.1、フラッシュ 16 
 
 **メッセージの大きさの上限**
 
-**ESP32-S3 では、1 つのメッセージを 4000 バイト以下にして使う。** この範囲を、修正 0004・0005 を当てた版で確かめた（2026-12-24、`std_msgs/msg/String`。大きさは文字列の長さ）。すべて欠落・破損なしで、`abort()` もなかった。
+**ESP32-S3 では、1 つのメッセージを 4000 バイト以下にして使う。** この範囲を、下の「つなぎ直しの不具合」を直した版で確かめた（2026-12-24、`std_msgs/msg/String`。大きさは文字列の長さ）。すべて欠落・破損なしで、`abort()` もなかった。
 
 | 確認したこと | 結果 |
 |---|---|
@@ -100,23 +100,25 @@ ESP32-S3-DevKitC-1 v1.0（チップのリビジョン v0.1、フラッシュ 16 
 | 上限を超えた後の、100 バイトの受信 | 50 件中 50 件（超えた分だけが捨てられ、接続は切れない） |
 
 - 受信の上限は `CONFIG_ZENOH_PICO_FRAG_MAX_SIZE`（既定 4096）で決まる。Zenoh と CDR のヘッダなどを含めた大きさなので、文字列はそれより 75 バイトほど短くなる。差は、トピックや型で変わることがある
-- 上限を超えた受信は、zenoh-pico がメッセージごと捨てる。以前は何も表示されなかったが、修正 0006 を当てて、次のエラーが出るようにした（2026-12-24、ESP32-S3 と NUCLEO-H743ZI2 で確認）
+- 上限を超えた受信は、zenoh-pico がメッセージごと捨てる。以前は何も表示されなかったが、mROS Z が次のエラーを出すようにした（2026-12-24、ESP32-S3 で確認。`src/mros_z_zenoh_hooks.c`）
 
   ```
-  <err> zenoh_pico: received message dropped: larger than CONFIG_ZENOH_PICO_FRAG_MAX_SIZE (4096), 52 dropped so far
+  <err> mros_z: received message dropped: larger than CONFIG_ZENOH_PICO_FRAG_MAX_SIZE (4096), 52 dropped so far
   ```
 
   続けて捨てたときは、5 秒に 1 回までにまとめる。最後の数は、起動してから捨てた件数の合計。最後に表示した後に捨てた分は、次に捨てるまで表示されない。どのトピックのメッセージかは分からない
-- 送信は、12000 バイトまで届いた（上の表。修正 0004・0005 を当てる前）。受け手が zenoh-pico のボードなら、受け手の上限にもかかる
+- 送信は、12000 バイトまで届いた（上の表。つなぎ直しの不具合を直す前）。受け手が zenoh-pico のボードなら、受け手の上限にもかかる
 
 **つなぎ直しの不具合（修正済み）**
 
-30 秒の切断のあと、一度つながってから、エラーを出さずに送受信が止まることがあった。zenoh-pico の 2 つの問題が原因で、修正（0004、0005）を当てて直した。
+30 秒の切断のあと、一度つながってから、エラーを出さずに送受信が止まることがあった。zenoh-pico の 2 つの問題が原因で、`src/mros_z_zenoh_hooks.c` で避けている（zenoh-pico は変更しない）。
 
-1. ルータに断られても、つながったと扱っていた（0004）
-2. 期限切れの直前に、ルータが新しい接続を古い接続に加えることがある。古い接続と一緒に閉じられるが、client はそれに気付かず、記録した例では約 35 秒止まった（0005）
+1. ルータに断られても、つながったと扱っていた
+2. 期限切れの直前に、ルータが新しい接続を古い接続に加えることがある。古い接続と一緒に閉じられるが、client はそれに気付かず、記録した例では約 35 秒止まった
 
 確認: 30 秒の切断 10 回で、2 の場面が 3 回起き、3 回とも閉じられた直後につなぎ直した。不要なつなぎ直しはなかった。
+
+この確認は、zenoh-pico に修正を当てた版での結果。zenoh-pico を変更しない今の版でも、30 秒の切断 10 回はすべて、切れてから約 62 秒以内に復帰した。2 の場面は 2 回起き、2 回とも閉じられた直後につなぎ直した（2026-12-24）。普段のルータでも、5 秒・15 秒・90 秒の切断を 1 回ずつ試し、すべて復帰した。
 
 確認していないこと: AP の電源断、PSRAM の有無と利用。
 
@@ -135,8 +137,8 @@ west flash -d build_esp32s3_pub --esp-device /dev/ttyUSB0
 - 起動直後に送った最初の 1 件（番号 0）は、H743 にも orin にも届かなかった。受け手とつながる前に送ったためとみられる
 - `node name 'mros_z_node' is ignored` の警告が出るのは、ノード名に `CONFIG_MROS_Z_NODE_NAME`（`esp32s3_node`）を使うため。動作に影響はない
 - 同じ重ね方で、次の 10 サンプルが、実機でそれぞれ一度は通った（2026-12-20〜21、#67）: `echoback_string`、`echoreply_string`、`ros2_talker`、`ros2_listener`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`qos`、`parameter_cpp`。`action_client_fibonacci` と `qos` は、最初は失敗し、やり直して通った
-- 残りの 16 サンプルも、実機でそれぞれ一度は通った（2026-12-24、修正 0004・0005 を当てる前）: `cpp_check`、`sub_string`、`pub_float32`、`sub_uint16`、`pub_twist`、`sub_pose`、`pub_image`、`pub_imu`、`sub_imu`、`executor`、`multi_threaded_executor`、`echoreply_wstring`（7 件中 7 件）、`pub_long_string_sub_crc`（4343 バイト、CRC の一致 31 件）、`mturtle_teleop`、`ros2_action_server`、`ros2_action_server_not_composable`。`mturtle_teleop_joy` は対象外（作りかけ）
-- まれに、起動の後の送信がすべて失敗し続ける問題（`zenoh err -100`）があった。2026-12-22 に原因が分かり、zenoh-pico への修正（`zephyr/patches/zenoh-pico/0003-tcp-zephyr-send-all-bytes.patch`）で直した
+- 残りの 16 サンプルも、実機でそれぞれ一度は通った（2026-12-24、つなぎ直しの不具合を直す前）: `cpp_check`、`sub_string`、`pub_float32`、`sub_uint16`、`pub_twist`、`sub_pose`、`pub_image`、`pub_imu`、`sub_imu`、`executor`、`multi_threaded_executor`、`echoreply_wstring`（7 件中 7 件）、`pub_long_string_sub_crc`（4343 バイト、CRC の一致 31 件）、`mturtle_teleop`、`ros2_action_server`、`ros2_action_server_not_composable`。`mturtle_teleop_joy` は対象外（作りかけ）
+- まれに、起動の後の送信がすべて失敗し続ける問題（`zenoh err -100`）があった。2026-12-22 に原因が分かり、直した（今は `src/mros_z_zenoh_hooks.c`。下の確認は、zenoh-pico に修正 `patches/zenoh-pico-1.10.2/for-1.10.2/0003-tcp-zephyr-send-all-bytes.patch` を当てた版での結果）
   - 原因: 起動直後は宣言を続けて送るので、TCP の送信待ちの上限（送信ウィンドウ。この設定では 40 × 128 ÷ 3 ＝ 1,706 バイト）に届くことがある。このとき Zephyr の `send()` は入る分だけを受け付けるが、zenoh-pico は残りを捨てて -100 を返していた。記録した失敗では、229 バイトのうち 227 バイトだけが受け付けられ、その後に接続が切れて、以後の送信がすべて `ENOTCONN` で失敗した。続きの送信でメッセージの区切りがずれ、ルータが接続を切ったとみられる（ルータ側のログは見ていない）
   - 修正: 全部受け付けられるまで `send()` を繰り返す
   - 確認: `action_client_fibonacci` を実機でリセットしながら 30 回動かし、30 回とも成功（修正前は、送信の記録用のコードを足した版で 28 回中 3 回失敗）。上限を 1,280 バイトに下げて起きやすくした設定では、修正前は 2 回とも失敗、修正後は 10 回とも成功（どちらも記録用のコードを足した版）

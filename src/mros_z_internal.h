@@ -49,7 +49,7 @@ void mros_z_register_fini(mros_z_fini_fn fn);
 
 /*
  * 宣言（liveliness token、Publisher など）の送信が TX_FAILED（-100）で失敗したときに、待って繰り返すか。
- * TCP の送信が途中で切れる問題は、zenoh-pico への修正（0003）で直した。これは、ほかの理由の失敗への備え。
+ * TCP の送信が途中で切れる問題は、mros_z_zenoh_hooks.c で直した。これは、ほかの理由の失敗への備え。
  * zenoh-pico は、失敗した宣言を取り消して返すので、同じ宣言をもう一度送ってよい。
  * attempt は 0 から数える。繰り返すときは、ログを出して待ってから true を返す。
  */
