@@ -15,6 +15,7 @@ if(CONFIG_MROS_Z)
   zephyr_include_directories(include platform)
 
   zephyr_library_sources_ifdef(CONFIG_MROS_Z_WIFI platform/wifi/wifi.c)
+  zephyr_library_sources_ifdef(CONFIG_MROS_Z_CLOCK_CALIBRATION platform/stm32/clock_calib.c)
   zephyr_library_sources_ifdef(CONFIG_MROS_Z_SCOUTING_ANSWER src/mros_z_scout.c)
 
   if(CONFIG_MROS_Z_THREADS)
