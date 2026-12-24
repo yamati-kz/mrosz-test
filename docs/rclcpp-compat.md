@@ -94,7 +94,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 
 - `create_wall_timer(period, callback)`: `500ms` や `1s` などの `std::chrono` を受け付ける。呼ばれるのは `spin` / `spin_some` の中
 - 周期は期限の積み上げで管理する（コールバックの実行時間では周期がずれない）。1 周期以上遅れたときは、まとめて呼ばず、今から数え直す
-- `mros_z_init`（`rclcpp::init` から呼ばれる）が、IPv4 アドレス（DHCPv4）が付くまで待つ（`CONFIG_MROS_Z_WAIT_NETWORK`、既定で有効）。公式サンプルは `main()` でネットワークを待たないため
+- `mros_z_init`（`rclcpp::init` から呼ばれる）が、IPv4 アドレス（DHCPv4 か、固定の `CONFIG_MROS_Z_IPV4_ADDR`）が付くまで待つ（`CONFIG_MROS_Z_WAIT_NETWORK`、既定で有効）。公式サンプルは `main()` でネットワークを待たないため
 - `workspace/ros2_talker` と `workspace/ros2_listener` は、ROS 2 公式の minimal_publisher / minimal_subscriber（メンバ関数版）のソースを、**コピーせず、修正せずに**、CMake から直接参照してビルドする
 
 ```bash

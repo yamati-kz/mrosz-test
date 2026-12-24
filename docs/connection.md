@@ -72,6 +72,7 @@ west build -p -d build_connect -b esp32s3_devkitc/esp32s3/procpu $W/pub_string -
 | `CONFIG_MROS_Z_CONNECT_TIMEOUT_MS` | つなぐ側 | 相手がまだ起動していないときに待つ時間。`0` は 1 回で失敗（client の既定）、`-1` はつながるまで待つ |
 | `CONFIG_MROS_Z_RANDOM_ENTITY_ID` | つなぐ側 | 再起動のあとに、待ち受ける側から切断されるのを防ぐ（下の「制限」） |
 
+- 待ち受ける側の IP アドレスは、つなぐ側のファームに埋め込むので、固定する（[network.md](network.md)）
 - つなぐ側は client のままにする。zenoh-pico 1.10.2 の peer は、切れた相手につなぎ直さない（PC で確認）
 - 待ち受ける側の `CONFIG_MROS_Z_ZENOH_LEASE_MS` は、既定が 10000 になる。接続のときに小さいほうへ揃うので、つなぐ側は変えなくてよい
 - 既定（client）のままなら、動作は変わらない（`pub_string`、`sub_string`、`service_add_two_ints`、`qos` の H743 のファームが、変更前と同一）
