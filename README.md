@@ -215,7 +215,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | Zephyr / SDK | 4.4.0 / 1.0.1 |
 | ビルド用 PC | Ubuntu 24.04 LTS（x86） |
 | ROS 2 側（orin） | Jetson Orin Nano（arm64）、Ubuntu 24.04 LTS、ROS 2 Jazzy |
-| ネットワーク | NEC Aterm WR8700N。ボードの IP は、ルータ側で固定 |
+| ネットワーク | NEC Aterm WR8700N。ボードの IP は、ルータの DHCP の固定割り当て（[docs/network.md](docs/network.md) の方法 2） |
 
 Zenoh 関連のバージョン:
 
@@ -251,7 +251,7 @@ ros2 run rmw_zenoh_cpp rmw_zenohd
 ```
 
 `Address already in use` の場合は、`sudo ss -ltnp | grep 7447` で起動済みか確認する。
-ホストの IP アドレスはビルド時に埋め込むため、ルータの DHCP 固定割り当てを推奨。
+この PC（接続先）の IP アドレスはファームに埋め込むので、固定しておく（Wi-Fi ルータの DHCP の固定割り当てなど）。ボード自身のアドレスは、ふつうは DHCP のままでよい。固定するときは、ルータ側で割り当てるか、`CONFIG_MROS_Z_IPV4_ADDR` で指定する。使い分けは [docs/network.md](docs/network.md) を参照。
 
 ### publish（H743ZI2 → ROS 2）
 
@@ -314,6 +314,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | [docs/parameter.md](docs/parameter.md) | Parameter（#18）、既知の問題（#26）、デバッガでの調べ方 |
 | [docs/samples.md](docs/samples.md) | `echoback_string`、`echoreply_string`、`mturtle_teleop` の確認手順 |
 | [docs/footprint.md](docs/footprint.md) | 使う機能だけをリンクする設定（`CONFIG_MROS_Z_PUBLISHER` など）、ソースの分け方、サンプルごとのサイズ |
+| [docs/network.md](docs/network.md) | IP アドレスの決め方（DHCP、ルータ側で固定、ボード側で固定） |
 | [docs/clock.md](docs/clock.md) | NUCLEO-H743ZI2 のタイマの補正（#20） |
 | [docs/esp32s3.md](docs/esp32s3.md) | ESP32-S3 + Wi-Fi のサンプル（`esp32s3_wifi_sample`） |
 | [docs/initial-checks.md](docs/initial-checks.md) | 初期（2026-12 初旬）の確認結果と、当時の残作業 |

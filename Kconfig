@@ -209,17 +209,47 @@ config MROS_Z_NODE_NAME
 	string "Node name"
 	default "mros_z_node"
 
-config MROS_Z_WAIT_NETWORK
-	bool "Wait for an IPv4 address (DHCPv4) in mros_z_init"
-	default y
-	depends on NET_DHCPV4
+config MROS_Z_IPV4_ADDR
+	string "Static IPv4 address of the board (empty: DHCPv4)"
+	default ""
+	depends on NET_IPV4
 	help
-	  mros_z_init() starts DHCPv4 and waits until an IPv4 address is assigned
-	  (it returns at once if the interface already has one). This lets an
-	  unmodified ROS 2 sample, which only calls rclcpp::init(), run as is.
+	  Empty (default): the board gets its address by DHCPv4. To give it
+	  the same address every time, reserve one in the DHCP server (your
+	  router).
+	  Otherwise the board uses this address, e.g. "192.168.0.20", and does
+	  not start DHCPv4. Choose one outside the range that the DHCP server
+	  hands out: a conflict with another device is not detected.
+	  This is the address of the board itself, not the one to connect to
+	  (MROS_Z_LOCATOR). See docs/network.md.
+
+config MROS_Z_STATIC_IPV4
+	def_bool MROS_Z_IPV4_ADDR != ""
+
+config MROS_Z_IPV4_NETMASK
+	string "IPv4 netmask used with the static address"
+	depends on MROS_Z_STATIC_IPV4
+	default "255.255.255.0"
+
+config MROS_Z_IPV4_GATEWAY
+	string "IPv4 gateway used with the static address (empty: none)"
+	depends on MROS_Z_STATIC_IPV4
+	default ""
+	help
+	  Needed only to reach hosts outside the subnet of the board.
+
+config MROS_Z_WAIT_NETWORK
+	bool "Wait for the network (IPv4 address) in mros_z_init"
+	default y
+	depends on NET_DHCPV4 || MROS_Z_STATIC_IPV4
+	help
+	  mros_z_init() connects to the network and waits until the board has
+	  an IPv4 address, by DHCPv4 or from MROS_Z_IPV4_ADDR (it returns at
+	  once if the interface already has one). This lets an unmodified
+	  ROS 2 sample, which only calls rclcpp::init(), run as is.
 
 config MROS_Z_NETWORK_TIMEOUT_SEC
-	int "Timeout for the IPv4 address (seconds)"
+	int "Timeout for the link and the IPv4 address (seconds)"
 	default 60
 
 config MROS_Z_WIFI
@@ -384,3 +414,7 @@ config ZENOH_PICO_TRANSPORT_LEASE
 # UDP のソケットも 1 つ使う。IPv6 を無効にすると、Zephyr の既定は 4 になって足りないので、8 にする
 config NET_MAX_CONN
 	default 8 if MROS_Z_MODE_PEER
+
+# ESP32 の Wi-Fi ドライバは、AP につながると自分で DHCP を始める。固定のアドレスを使うときは止める
+config ESP32_WIFI_STA_AUTO_DHCPV4
+	default n if MROS_Z_STATIC_IPV4

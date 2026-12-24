@@ -85,6 +85,7 @@ west flash -d build_esp32s3_pub --esp-device /dev/ttyUSB0
 
 ### 設定
 
+- IP アドレスは DHCP で受け取る。ボード側で固定するときは、`CONFIG_MROS_Z_IPV4_ADDR` を使う（[network.md](network.md)）
 - `CONFIG_MROS_Z_WIFI=y` にすると、`mros_z_platform_network_connect()` が先に AP へ接続する。切れたときは、ドライバが自動でつなぎ直す設定にした（受信中に切れた場合の復帰は未確認）
 - メモリは、内蔵 RAM だけで動くよう H743 のサンプルより減らした。静的な使用量は 335,416 バイト（DRAM 399,108 バイトの 84%、ヒープ 120,000 バイトを含む。2026-12-17 時点）。その後の #67 で、測った 8 サンプルでは約 14 KB 減った（[footprint.md](footprint.md)）
 - フラッシュは 8 MB、PSRAM は使わない設定で、16 MB のボードでもそのまま動いた。容量を合わせるときは、`west build` に `-S espressif-flash-16M` などを付ける（未確認）
