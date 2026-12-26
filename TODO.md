@@ -92,5 +92,5 @@ mros-z に残っている課題の一覧（2026-12-24 時点）。README、NOTES
 
 | 現象 | 避け方 |
 |---|---|
-| 書き込み・リセットの直後に送った `ros2 param set` に返事がない（[#49](https://github.com/yamati-kz/mrosz-test/issues/49)）。Client の最初の呼び出しも、同じ名前の古い Server に送られることがある | ルータに残った古い Server が原因で、ボードの起動時の処理では防げない。ボードのログで Server の登録を確かめてから送る。詳細は README の「トラブル対処」 |
+| 書き込み・リセットの直後に送った `ros2 param set` に返事がない（[#49](https://github.com/yamati-kz/mrosz-test/issues/49)）。Client の最初の呼び出しも、同じ名前の古い Server に送られることがある | ルータに残った古い Server が原因で、ボードの起動時の処理では防げない。ボードのログで Server の登録を確かめてから送る。詳細は [docs/troubleshooting.md](docs/troubleshooting.md) |
 | 応答しないルータの検知に、最大で lease の 2 倍（既定の 60 秒なら 120 秒）かかる（#42） | 短くしたいときは `CONFIG_MROS_Z_ZENOH_LEASE_MS` を変える。ただし、短くしすぎると接続が切れる。[docs/connection.md](docs/connection.md) の「ルータとの接続の維持（lease、#42）」を参照 |

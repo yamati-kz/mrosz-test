@@ -1,0 +1,97 @@
+# 実装と確認の状況
+
+[← README に戻る](../README.md)
+
+実機の結果は、2026-12-26 の構成変更（時計の補正の削除、ディレクトリの移動）より前のものを含む。
+
+## できていること
+
+| 区分 | 内容 | 詳細 |
+|---|---|---|
+| Topic | `String`、`WString`、`Float32`、`UInt16`、`Twist`、`Pose`、`Image`、`Imu` など（`.msg` から生成）。2 KB を超えるメッセージは分割して送る | [messages](messages.md) |
+| QoS | Topic の reliability、durability（`transient_local`）、depth | [qos](qos.md) |
+| Service / Action | どちらも Server と Client | [service](service.md)、[action](action.md) |
+| Parameter | `declare_parameter` などの API と、`ros2 param` からの操作 | [parameter](parameter.md) |
+| 実行 | Timer、`spin`、`SingleThreadedExecutor`、`MultiThreadedExecutor`（`CallbackGroup`） | [executor](executor.md) |
+| 公式サンプル | ROS 2 公式の talker、listener、Action Server 2 種を、無修正でビルド | [rclcpp-compat](rclcpp-compat.md) |
+| 接続 | 下の「つなぎ方」の形 | [connection](connection.md) |
+| 軽量化 | 使う機能を `CONFIG_MROS_Z_*` で選ぶ。下の「サイズ」 | [footprint](footprint.md) |
+| CI | ホストテストと、サンプルのビルド（`pub_image` を除く） | [CI](../README.md#ci8) |
+
+## つなぎ方
+
+| 形 | 設定 | 実機での確認 |
+|---|---|---|
+| ルータ（`rmw_zenohd`）経由 | 既定（client）。`CONFIG_MROS_Z_LOCATOR` にルータを書く | H743、ESP32-S3 |
+| ボード同士（ルータなし） | 待ち受ける側に `CONFIG_MROS_Z_MODE_PEER=y` | H743 と ESP32-S3。30 分で欠落 0（String、1 秒に 1 通） |
+| ROS 2 のノードと直接（ノードが待ち受ける） | client のまま、`CONFIG_MROS_Z_LOCATOR` をノードに向ける | H743 と orin。5 分で欠落 0 |
+| scouting で相手を探す（IP を書かない） | `CONFIG_MROS_Z_LOCATOR=""` | H743、ESP32-S3 |
+| scouting に返事をして、見つけてもらう | `CONFIG_MROS_Z_MODE_PEER=y` と `CONFIG_MROS_Z_SCOUTING_ANSWER=y` | H743。ESP32-S3 と orin のノードから見つかる。orin の talker から 30 分、1,799 通すべて受信 |
+
+相手側（ROS 2 のノードなど）に要る設定と、確認の条件は [docs/connection.md](connection.md) にある。
+
+## サイズ
+
+使う機能だけをリンクし、IPv6 と DNS のリゾルバを外して減らした（#67）。
+
+| ボード | FLASH | RAM |
+|---|---|---|
+| NUCLEO-H743ZI2（26 サンプル） | 49〜60 KB 減（19〜27%） | 約 14 KB 減 |
+| ESP32-S3（8 サンプル、Wi-Fi のドライバを含む） | 約 68 KB 減 | 約 14 KB 減 |
+
+例: H743 の `pub_string` の FLASH は、224,508 → 165,844 バイト。サンプルごとの値は [docs/footprint.md](footprint.md)。
+
+## サンプル（`workspace/`、28 本）
+
+mros2-mbed と同じ名前のもの:
+
+| mros2-mbed | mros-z | 状態 |
+|---|---|---|
+| `echoback_string` | `workspace/echoback_string` | 実機確認済み |
+| `echoreply_string` | `workspace/echoreply_string` | 実機確認済み |
+| `pub_float32` | `workspace/pub_float32` | 実機確認済み |
+| `sub_uint16` | `workspace/sub_uint16` | 実機確認済み |
+| `pub_twist` | `workspace/pub_twist` | 実機確認済み |
+| `sub_pose` | `workspace/sub_pose` | 実機確認済み |
+| `pub_image` | `workspace/pub_image` | 実機確認済み（mono8、32x24） |
+| `pub_long_string_sub_crc` | `workspace/pub_long_string_sub_crc` | 実機確認済み（4343 バイトの String を分割して publish、orin の `host/sub_long_string_pub_crc.py` が返す CRC32 と一致） |
+| `mturtle_teleop` | `workspace/mturtle_teleop` | 実機確認済み（シリアルのキー入力で `/turtle1/cmd_vel` に Twist を publish。orin の標準の `turtlesim` で亀が動くことを確認） |
+| `mturtle_teleop_joy` | - | 作業中（`feature/mturtle-teleop-joy`。main には未収録）。[TODO.md](../TODO.md) を参照 |
+| `pub_camera_image` | - | 未対応 |
+
+mros-z だけのもの:
+
+| 区分 | サンプル |
+|---|---|
+| Topic | `pub_string`、`sub_string`、`pub_imu`、`sub_imu`、`echoreply_wstring`、`qos` |
+| Service / Action | `service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci` |
+| Parameter / 実行 | `parameter_cpp`、`executor`、`multi_threaded_executor` |
+| 公式サンプルの無修正ビルド | `ros2_talker`、`ros2_listener`、`ros2_action_server`、`ros2_action_server_not_composable` |
+| ESP32-S3 | `esp32s3_wifi_sample`（Wi-Fi の設定は、ほかのサンプルにも重ねて使う。[docs/esp32s3.md](esp32s3.md)） |
+| その他 | `cpp_check`（C++ のビルドの確認だけ） |
+
+ESP32-S3 では、`mturtle_teleop_joy`（作りかけ）を除くすべてのサンプルが、それぞれ一度は通った（一覧は [docs/esp32s3.md](esp32s3.md)）。このうち `action_client_fibonacci` と `qos` は、最初は失敗し、やり直して通った（#67）。mros2-esp32 だけにある `m5stack_sample`（M5Stack 向け）は未対応。
+
+## 既知の問題
+
+| 問題 | 状態 |
+|---|---|
+| 送信が続くと、TCP の送信が途中で切れ、以後の送信がすべて失敗し続ける（`zenoh err -100`）。ESP32-S3（Wi-Fi）の起動直後にまれに、H743 では約 4 KB の publish で起きた | mROS Z の側で直した（[README](../README.md#ビルド手順)）。ESP32-S3 の `action_client_fibonacci` は 30 回中 30 回成功（修正前は 28 回中 3 回失敗）。原因は [docs/esp32s3.md](esp32s3.md) |
+| ESP32-S3（Wi-Fi）が 30 秒切れると、つなぎ直したあとに送受信が止まることがある | mROS Z の側で直した（[README](../README.md#ビルド手順)）。復帰には、切れてから最大で約 60 秒かかる。[docs/esp32s3.md](esp32s3.md) |
+| Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | zenoh-pico 1.10.2 に移行してからは、`set` 160 回で再現していない。原因は未特定 |
+| NUCLEO-H743ZI2 の時計が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | ST-LINK が出す 8 MHz のずれが原因。mROS Z では補正しない。対処は [docs/clock.md](clock.md) |
+| peer のボードで、切れた相手の情報が残る（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)） | mROS Z の側で直した（[README](../README.md#ビルド手順)） |
+
+ほかの課題（未確認の項目、未対応の機能）は [TODO.md](../TODO.md) にある。
+
+## これまでの流れ
+
+| 時期（2026 年） | 主な内容 |
+|---|---|
+| 12/1〜12/5 | 雛形を作り、H743 と ROS 2 の間で String の送受信を確認 |
+| 12/7〜12/8 | CI、`.msg` からの生成、Service、Action、`SingleThreadedExecutor`、公式 Action Server の無修正ビルド |
+| 12/9〜12/14 | mros2 系に合わせたディレクトリ構成（`platform/`、`workspace/`）、`mturtle_teleop`、大きなメッセージの分割送信 |
+| 12/15 | 接続切れと再接続のくり返しを修正（lease、#42）。zenoh-pico を fork の 1.8.0 から本家の 1.10.2 へ移行（#46） |
+| 12/16 | Parameter、QoS、`MultiThreadedExecutor`、`wstring` |
+| 12/17〜12/19 | ESP32-S3 + Wi-Fi、ルータなしの接続（peer）、scouting で相手を探す（#12） |
+| 12/19〜12/21 | FLASH と RAM の削減（#65、#67）、scouting に返事をする（#66）、zenoh-pico への修正（#68、#69） |

@@ -4,123 +4,28 @@
 
 Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。rclcpp 互換の API でマイコンのアプリを書き、ROS 2（rmw_zenoh）のノードと Zenoh で通信する。
 
-> 状態（2026-12-22 時点）
-> - **NUCLEO-H743ZI2**: Topic、QoS、Service、Action、Parameter、Executor を実機で確認済み（Parameter には、以前まれに落ちた、原因未特定の問題がある。[既知の問題](#既知の問題)）
-> - **ESP32-S3-DevKitC-1（Wi-Fi）**: `mturtle_teleop_joy`（作りかけ）を除くすべてのサンプルが、実機でそれぞれ一度は通った。送受信の 2 時間の連続動作と、Wi-Fi が切れた後の復帰も確認した。まれに送信が失敗し続ける問題は、原因が分かり、zenoh-pico への修正で直した（[既知の問題](#既知の問題)）
-> - ルータ経由のほか、ルータなしのボード同士の接続、scouting による相手探しにも対応
+> 状態（2026-12-26 時点）
+> - **NUCLEO-H743ZI2**、**ESP32-S3-DevKitC-1（Wi-Fi）**: 主な機能を実機で確認した（[実装と確認の状況](docs/status.md)）
+> - **NXP FRDM-MCXN947**、**Renesas EK-RA8M1**: ビルドだけ確認
+> - 2026-12-26 の構成変更（時計の補正の削除、ディレクトリの移動）の後は、実機で未確認
+
+## できること
+
+- Topic、QoS、Service、Action（Server と Client）、Parameter、Executor
+- ROS 2 公式の talker、listener、Action Server を無修正でビルド
+- ルータ経由の接続、ルータなしのボード同士の接続、scouting
 
 ## 目次
 
-- [まとめ](#まとめ2026-12-22-時点)
-- [ディレクトリ構成](#ディレクトリ構成mros2-mbed--mros2-esp32-に準拠)
+- [ディレクトリ構成](#ディレクトリ構成)
 - [ビルド手順](#ビルド手順)
 - [CI](#ci8)
 - [動作確認の構成](#動作確認の構成)
-- [トラブル対処](#トラブル対処)
 - [詳細ドキュメント（docs/）](#詳細ドキュメントdocs)
-- [関連ファイル](#関連ファイル)
 
-## まとめ（2026-12-22 時点）
+## ディレクトリ構成
 
-### 方針
-
-1. 本家 [mROS-base/mros-z](https://github.com/mROS-base/mros-z) の README に沿う（Zephyr と zenoh-pico による、rmw_zenoh 経由の ROS 2 相互接続。rclcpp 互換の API）
-2. [mros2-mbed](https://github.com/mROS-base/mros2-mbed) / [mros2-esp32](https://github.com/mROS-base/mros2-esp32) と同等のディレクトリ構造にする（`platform/`、`workspace/`、`LICENSE` など）
-3. 軽量にする。アプリが使う機能の分だけをリンクする（[docs/footprint.md](docs/footprint.md)）
-
-### できていること
-
-| 区分 | 内容 | 詳細 |
-|---|---|---|
-| Topic | `String`、`WString`、`Float32`、`UInt16`、`Twist`、`Pose`、`Image`、`Imu` など（`.msg` から生成）。2 KB を超えるメッセージは分割して送る | [messages](docs/messages.md) |
-| QoS | Topic の reliability、durability（`transient_local`）、depth | [qos](docs/qos.md) |
-| Service / Action | どちらも Server と Client | [service](docs/service.md)、[action](docs/action.md) |
-| Parameter | `declare_parameter` などの API と、`ros2 param` からの操作 | [parameter](docs/parameter.md) |
-| 実行 | Timer、`spin`、`SingleThreadedExecutor`、`MultiThreadedExecutor`（`CallbackGroup`） | [executor](docs/executor.md) |
-| 公式サンプル | ROS 2 公式の talker、listener、Action Server 2 種を、無修正でビルド | [rclcpp-compat](docs/rclcpp-compat.md) |
-| 接続 | 下の「つなぎ方」 | [connection](docs/connection.md) |
-| 軽量化 | 使う機能を `CONFIG_MROS_Z_*` で選ぶ。下の「サイズ」 | [footprint](docs/footprint.md) |
-| CI | ホストテストと、サンプルのビルド（`pub_image` を除く） | [CI](#ci8) |
-
-### つなぎ方
-
-| 形 | 設定 | 実機での確認 |
-|---|---|---|
-| ルータ（`rmw_zenohd`）経由 | 既定（client）。`CONFIG_MROS_Z_LOCATOR` にルータを書く | H743、ESP32-S3 |
-| ボード同士（ルータなし） | 待ち受ける側に `CONFIG_MROS_Z_MODE_PEER=y` | H743 と ESP32-S3。30 分で欠落 0（String、1 秒に 1 通） |
-| ROS 2 のノードと直接（ノードが待ち受ける） | client のまま、`CONFIG_MROS_Z_LOCATOR` をノードに向ける | H743 と orin。5 分で欠落 0 |
-| scouting で相手を探す（IP を書かない） | `CONFIG_MROS_Z_LOCATOR=""` | H743、ESP32-S3 |
-| scouting に返事をして、見つけてもらう | `CONFIG_MROS_Z_MODE_PEER=y` と `CONFIG_MROS_Z_SCOUTING_ANSWER=y` | H743。ESP32-S3 と orin のノードから見つかる。orin の talker から 30 分、1,799 通すべて受信 |
-
-相手側（ROS 2 のノードなど）に要る設定と、確認の条件は [docs/connection.md](docs/connection.md) にある。
-
-### サイズ
-
-使う機能だけをリンクし、IPv6 と DNS のリゾルバを外して減らした（#67）。
-
-| ボード | FLASH | RAM |
-|---|---|---|
-| NUCLEO-H743ZI2（26 サンプル） | 49〜60 KB 減（19〜27%） | 約 14 KB 減 |
-| ESP32-S3（8 サンプル、Wi-Fi のドライバを含む） | 約 68 KB 減 | 約 14 KB 減 |
-
-例: H743 の `pub_string` の FLASH は、224,508 → 165,844 バイト。サンプルごとの値は [docs/footprint.md](docs/footprint.md)。
-
-### サンプル（`workspace/`、28 本）
-
-mros2-mbed と同じ名前のもの:
-
-| mros2-mbed | mros-z | 状態 |
-|---|---|---|
-| `echoback_string` | `workspace/echoback_string` | 実機確認済み |
-| `echoreply_string` | `workspace/echoreply_string` | 実機確認済み |
-| `pub_float32` | `workspace/pub_float32` | 実機確認済み |
-| `sub_uint16` | `workspace/sub_uint16` | 実機確認済み |
-| `pub_twist` | `workspace/pub_twist` | 実機確認済み |
-| `sub_pose` | `workspace/sub_pose` | 実機確認済み |
-| `pub_image` | `workspace/pub_image` | 実機確認済み（mono8、32x24） |
-| `pub_long_string_sub_crc` | `workspace/pub_long_string_sub_crc` | 実機確認済み（4343 バイトの String を分割して publish、orin の `host/sub_long_string_pub_crc.py` が返す CRC32 と一致） |
-| `mturtle_teleop` | `workspace/mturtle_teleop` | 実機確認済み（シリアルのキー入力で `/turtle1/cmd_vel` に Twist を publish。orin の標準の `turtlesim` で亀が動くことを確認） |
-| `mturtle_teleop_joy` | - | 作業中（`feature/mturtle-teleop-joy`。main には未収録）。[TODO.md](TODO.md) を参照 |
-| `pub_camera_image` | - | 未対応 |
-
-mros-z だけのもの:
-
-| 区分 | サンプル |
-|---|---|
-| Topic | `pub_string`、`sub_string`、`pub_imu`、`sub_imu`、`echoreply_wstring`、`qos` |
-| Service / Action | `service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci` |
-| Parameter / 実行 | `parameter_cpp`、`executor`、`multi_threaded_executor` |
-| 公式サンプルの無修正ビルド | `ros2_talker`、`ros2_listener`、`ros2_action_server`、`ros2_action_server_not_composable` |
-| ESP32-S3 | `esp32s3_wifi_sample`（Wi-Fi の設定は、ほかのサンプルにも重ねて使う。[docs/esp32s3.md](docs/esp32s3.md)） |
-| その他 | `cpp_check`（C++ のビルドの確認だけ） |
-
-ESP32-S3 では、`mturtle_teleop_joy`（作りかけ）を除くすべてのサンプルが、それぞれ一度は通った（一覧は [docs/esp32s3.md](docs/esp32s3.md)）。このうち `action_client_fibonacci` と `qos` は、最初は失敗し、やり直して通った（#67）。mros2-esp32 だけにある `m5stack_sample`（M5Stack 向け）は未対応。
-
-### 既知の問題
-
-| 問題 | 状態 |
-|---|---|
-| 送信が続くと、TCP の送信が途中で切れ、以後の送信がすべて失敗し続ける（`zenoh err -100`）。ESP32-S3（Wi-Fi）の起動直後にまれに、H743 では約 4 KB の publish で起きた | mROS Z の側で直した（下の「ビルド手順」）。ESP32-S3 の `action_client_fibonacci` は 30 回中 30 回成功（修正前は 28 回中 3 回失敗）。原因は [docs/esp32s3.md](docs/esp32s3.md) |
-| ESP32-S3（Wi-Fi）が 30 秒切れると、つなぎ直したあとに送受信が止まることがある | mROS Z の側で直した（下の「ビルド手順」）。復帰には、切れてから最大で約 60 秒かかる。[docs/esp32s3.md](docs/esp32s3.md) |
-| Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | zenoh-pico 1.10.2 に移行してからは、`set` 160 回で再現していない。原因は未特定 |
-| NUCLEO-H743ZI2 の時計が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | ST-LINK が出す 8 MHz のずれが原因。mROS Z では補正しない。対処は [docs/clock.md](docs/clock.md) |
-| peer のボードで、切れた相手の情報が残る（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)） | mROS Z の側で直した（下の「ビルド手順」） |
-
-ほかの課題（未確認の項目、未対応の機能）は [TODO.md](TODO.md) にある。
-
-### これまでの流れ
-
-| 時期（2026 年） | 主な内容 |
-|---|---|
-| 12/1〜12/5 | 雛形を作り、H743 と ROS 2 の間で String の送受信を確認 |
-| 12/7〜12/8 | CI、`.msg` からの生成、Service、Action、`SingleThreadedExecutor`、公式 Action Server の無修正ビルド |
-| 12/9〜12/14 | mros2 系に合わせたディレクトリ構成（`platform/`、`workspace/`）、`mturtle_teleop`、大きなメッセージの分割送信 |
-| 12/15 | 接続切れと再接続のくり返しを修正（lease、#42）。zenoh-pico を fork の 1.8.0 から本家の 1.10.2 へ移行（#46） |
-| 12/16 | Parameter、QoS、`MultiThreadedExecutor`、`wstring` |
-| 12/17〜12/19 | ESP32-S3 + Wi-Fi、ルータなしの接続（peer）、scouting で相手を探す（#12） |
-| 12/19〜12/21 | FLASH と RAM の削減（#65、#67）、scouting に返事をする（#66）、zenoh-pico への修正（#68、#69） |
-
-## ディレクトリ構成（mros2-mbed / mros2-esp32 に準拠）
+mros2-mbed / mros2-esp32 に合わせ、`platform/` と `workspace/` を置く。考え方は [docs/architecture.md](docs/architecture.md)。
 
 ```
 mros-z/
@@ -298,27 +203,16 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 
 コンソールに `[INFO] [mros_z_node]: I heard: 'hello from orin'` が表示される。
 
-## トラブル対処
-
-| 症状 | 対処 |
-|---|---|
-| `Command 'west' not found` | Zephyr の venv を有効にする（`source ~/zephyrproject/.venv/bin/activate`） |
-| `STM32_Programmer_CLI not found` | `west flash -r openocd` |
-| openocd で `read_memory ... failed` | 表示されても `wrote ... bytes` と起動ログが出れば書き込めている |
-| `net_dhcpv4_start` の incompatible pointer type | `net_if.h` を `dhcpv4.h` より先に include する（修正済み） |
-| `ros2 topic echo` の Ctrl+C で `rcl_shutdown already called` | 終了時のメッセージで、受信には影響なし |
-| 20〜30 秒ごとに再接続する（zenoh-pico のログに `Closing session because it has expired after 10000ms`） | ボードの lease がルータの keepalive の間隔より短い。`CONFIG_MROS_Z_ZENOH_LEASE_MS`（既定 60000）を確認する（[docs/connection.md](docs/connection.md)） |
-| 書き込みの直後、Client の最初の呼び出し（`send_goal` など）だけ返事がない（`no response to send_goal`） | 書き込み（リセット）の前のファームが、同じ名前の Server だった。ルータは、古いボードのセッションと Server を、lease 切れ（60〜120 秒）か TCP の切断に気づくまで残すので、新しいボードが古い Server を見つけて呼んでしまう。2 回目以降は通る。直前のファームと名前が重なる試験では、間を空けるか、最初の失敗を許す（1.8.0 と 1.10.2 のどちらでも、実機で 3 回中 3 回起きた） |
-| 書き込み・リセットの直後に送った `ros2 param set` に返事がなく、終わらない | 新しいボードの Server がルータに登録される前に送ったため、ルータに残っている書き込み前の古い Server に送られた（#49、実機で確認）。登録は、起動から 1〜2 秒後が多いが、IP アドレスの取得が遅いと 6 秒後のこともあった。秒数で待つより、ボードのログに `service: ...` か、サンプルの周期的な表示が出てから送る。`ros2 service list` には古い Server も出るので、判断に使えない。`ros2 param set` は返事を待つ時間の上限が長い（rmw_zenoh の既定で 600 秒）ので、止まったら Ctrl-C で終わらせて送り直す。スクリプトでは `timeout -s INT -k 2 8 ros2 param set ...` のようにする（SIGTERM では終わらなかった） |
-
-
 ## 詳細ドキュメント（docs/）
 
 機能ごとの使い方と、実機確認の結果は `docs/` にまとめた。
 
 | ファイル | 内容 |
 |---|---|
-| [docs/connection.md](docs/connection.md) | ルータとの接続の維持（lease、#42）、ルータなしでボード同士をつなぐ（peer、#12）、scouting で相手を探す、scouting に返事をする（#63）、zenoh-pico に当てている修正 |
+| [docs/status.md](docs/status.md) | 実装と確認の状況（サンプル一覧、接続の形、サイズ、既知の問題、経緯） |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | トラブル対処 |
+| [docs/architecture.md](docs/architecture.md) | システム全体の考え方 |
+| [docs/connection.md](docs/connection.md) | ルータとの接続の維持（lease、#42）、ルータなしでボード同士をつなぐ（peer、#12）、scouting で相手を探す、scouting に返事をする（#63）、zenoh-pico の問題の回避 |
 | [docs/rclcpp-compat.md](docs/rclcpp-compat.md) | rclcpp 互換 API の方針と構造（#13）、公式 talker / listener の無修正ビルド |
 | [docs/messages.md](docs/messages.md) | String 以外のメッセージ型、`.msg` からの生成（#10）、wstring、動作確認の結果 |
 | [docs/service.md](docs/service.md) | Service Server（#11）と Service Client |
