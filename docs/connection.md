@@ -60,7 +60,7 @@ W=$PWD/mros-z/workspace
 west build -p -d build_listen -b nucleo_h743zi $W/sub_string -- -DCONFIG_MROS_Z_MODE_PEER=y
 # つなぐ側（ESP32-S3）。locator は、ルータではなく相手のボード
 west build -p -d build_connect -b esp32s3_devkitc/esp32s3/procpu $W/pub_string -- \
-  "-DEXTRA_CONF_FILE=$W/esp32s3_wifi_sample/prj.conf;$W/esp32s3_wifi_sample/boards/esp32s3_devkitc_esp32s3_procpu.conf;$HOME/.config/mros-z/wifi.conf" \
+  -DEXTRA_CONF_FILE=$HOME/.config/mros-z/wifi.conf \
   -DCONFIG_MROS_Z_LOCATOR=\"tcp/<待ち受ける側の IP>:7447\" \
   -DCONFIG_MROS_Z_CONNECT_TIMEOUT_MS=-1 -DCONFIG_MROS_Z_RANDOM_ENTITY_ID=y
 ```

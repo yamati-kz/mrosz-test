@@ -1,0 +1,39 @@
+# Espressif のボードの差分（共通の値は ../../Kconfig.defaults）
+
+if SOC_SERIES_ESP32S3
+
+# 確認に使ったボードは ESP32-S3-DevKitC-1（esp32s3_devkitc/esp32s3/procpu）。
+# コンソールは「UART」側の USB 端子（UART0、115200 8N1）。
+# フラッシュは 16 MB（esptool で確認）。モジュールの型番と PSRAM の有無は未確認。
+#   フラッシュ: ボード定義の既定（8 MB）のまま動く。16 MB を使い切る場合は west build に -S espressif-flash-16M を付ける
+
+# ネットワークは Wi-Fi。SSID とパスワードは、リポジトリの外のファイルに書く（docs/esp32s3.md）
+configdefault WIFI
+	default y
+
+configdefault MROS_Z_WIFI
+	default y
+
+# PSRAM は使わない（内蔵 RAM だけで動かす）。使う場合は -S espressif-psram-8M などを付ける
+configdefault ESP_SPIRAM
+	default n
+
+# 内蔵 RAM だけで動くよう、共通の値（150000）より減らした。実機で使った最大は約 59 KB（docs/esp32s3.md）。
+# このうち約 50 KB は Wi-Fi ドライバが使う（CONFIG_HEAP_MEM_POOL_ADD_SIZE_ESP_WIFI は上乗せされない）
+configdefault HEAP_MEM_POOL_SIZE
+	default 120000
+
+configdefault COMMON_LIBC_MALLOC_ARENA_SIZE
+	default 32768
+
+configdefault NET_BUF_RX_COUNT
+	default 40
+
+configdefault NET_BUF_TX_COUNT
+	default 40
+
+# H743 のサンプル（mros_z_node）と同時に動かすので、名前を分ける
+configdefault MROS_Z_NODE_NAME
+	default "esp32s3_node"
+
+endif # SOC_SERIES_ESP32S3

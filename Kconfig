@@ -1,3 +1,6 @@
+# アプリ向けの既定値（CONFIG_MROS_Z_APP）と、ボードごとの差分
+rsource "Kconfig.defaults"
+
 menuconfig MROS_Z
 	bool "mros-z (ROS 2 compatible lightweight runtime on zenoh-pico)"
 	depends on ZENOH_PICO
