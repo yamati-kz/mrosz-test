@@ -33,7 +33,7 @@ west build ... -- -DEXTRA_CFLAGS="-DZENOH_DEBUG=2 -DZENOH_LOG_PRINT=printk"
 |---|---|
 | rmw_zenohd を 130 秒止めて（SIGSTOP）から終わらせる（5 回、mturtle_teleop_joy。うち 3 回はこのブランチの設定のまま） | 止めてから 83〜109 秒後に lease 切れを検知し、ルータを終わらせて（SIGKILL）から 6〜11 秒で再接続（systemd がルータを起動し直す時間を含む）。その後の購読者が 10 Hz で抜けなく受信。`abort()` 0 回。`CONFIG_NET_CONTEXT_RCVTIMEO` が無いと、130 秒の間 lease で検知できなかった |
 | lease 2000 で、orin の購読者の出し入れを 40 回繰り返す（mturtle_teleop_joy、#42 の再現の条件、このブランチの設定のまま） | `abort()` 0 回、40 回とも 20 秒で 99〜101 通を受信（1.8.0 では、再接続の途中の `assert` で止まることがあった。1.10.2 は再接続の作りが新しい） |
-| 23 サンプル（`tools/hw_test.sh`、相手役は orin、このブランチの設定のまま） | 22 本が合格。action_client_fibonacci は、直前に同じ名前の Action Server のファームを動かしていたため、最初の goal だけ失敗した（[README の「トラブル対処」](../README.md#トラブル対処)。1.8.0 でも同じ。単独で試すと 12 回とも合格） |
+| 23 サンプル（`tools/hw_test.sh`、相手役は orin、このブランチの設定のまま） | 22 本が合格。action_client_fibonacci は、直前に同じ名前の Action Server のファームを動かしていたため、最初の goal だけ失敗した（[troubleshooting.md](troubleshooting.md)。1.8.0 でも同じ。単独で試すと 12 回とも合格） |
 
 ### 実機での確認（zenoh-pico 1.8.0 のとき、2026-12-15、NUCLEO-H743ZI2 と orin、lease 60000）
 

@@ -4,6 +4,7 @@
 BASE=${1:-main}
 P=platform/boards
 all() { cat $P/*/targets; }
+git rev-parse -q --verify "$BASE" >/dev/null || { echo "比較先がありません: $BASE" >&2; exit 2; }
 { git diff --name-only "$BASE"; git ls-files --others --exclude-standard; } |
 while read -r f; do
   case $f in

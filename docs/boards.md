@@ -25,8 +25,8 @@
 | メーカ | ボード（`-b`） | ネットワーク | 差分 | 確認 |
 |---|---|---|---|---|
 | ST | `nucleo_h743zi` | Ethernet | なし（共通の値のまま） | 実機、CI（`pub_image` を除くサンプル） |
-| Espressif | `esp32s3_devkitc/esp32s3/procpu` | Wi-Fi | `platform/boards/espressif/Kconfig` | 実機、CI（代表のサンプル。Wi-Fi の blob なし）。[esp32s3.md](esp32s3.md) |
-| NXP | `frdm_mcxn947/mcxn947/cpu0` | Ethernet | `platform/boards/nxp/Kconfig` | **ビルドだけ**（CI は代表のサンプル） |
+| Espressif | `esp32s3_devkitc/esp32s3/procpu` | Wi-Fi | `platform/boards/espressif/Kconfig.esp32s3` | 実機、CI（代表のサンプル。Wi-Fi の blob なし）。[esp32s3.md](esp32s3.md) |
+| NXP | `frdm_mcxn947/mcxn947/cpu0` | Ethernet | `platform/boards/nxp/Kconfig.mcxn947` | **ビルドだけ**（CI は代表のサンプル） |
 | Renesas | `ek_ra8m1` | Ethernet | なし（共通の値のまま） | **ビルドだけ**（CI は代表のサンプル） |
 
 ### 実機確認の結果（2026-12-26、設定を `platform/boards/` へ分けた版）
@@ -63,7 +63,7 @@
    west build -p -b <ボード名> mros-z/workspace/pub_string
    ```
 
-2. ビルドの最後に出る RAM の使用率を見る。足りないか余裕がなければ、`platform/boards/<メーカ>/Kconfig` に差分を書く（ファイルを作るだけで読み込まれる）
+2. ビルドの最後に出る RAM の使用率を見る。足りないか余裕がなければ、`platform/boards/<メーカ>/Kconfig.<系列>` に差分を書き、同じ場所の `Kconfig` に `rsource "Kconfig.<系列>"` を足す（`Kconfig` は、作るだけで読み込まれる）
 
    ```
    if SOC_MCXN947_CPU0
@@ -78,4 +78,5 @@
 
 3. `build/zephyr/.config` で、書いた値になっているか確かめる（上の「優先される」場合に気付くため）
 4. ハードウェア乱数（`CONFIG_ENTROPY_GENERATOR`）と、Ethernet か Wi-Fi のドライバが Zephyr にあるか確かめる
-5. `.github/workflows/ci.yml` の `matrix.include` に、代表のサンプルを足す
+5. `platform/boards/<メーカ>/targets` にボード名を足す
+6. `.github/workflows/ci.yml` の `matrix.include` に、代表のサンプルを足す
