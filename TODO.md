@@ -25,7 +25,7 @@ mros-z に残っている課題の一覧（2026-12-24 時点）。README、NOTES
 | メッセージ生成 | 上限つきの `string<=N`、`T[<=N]` を含む型の型ハッシュ（`--verify-ros` で確かめる） |
 | ESP32-S3（`workspace/esp32s3_wifi_sample`） | AP の電源断とルータの再起動からの復帰、2 時間を超える連続動作、16000 バイトの publish で `abort()` する原因（C++ のヒープ不足とみられる）、約 4000 バイトを超える受信（今はエラーを出して捨てる。4000 バイト以下は確認済み。`CONFIG_ZENOH_PICO_FRAG_MAX_SIZE` を大きくした場合は未確認）、PSRAM の有無。Zenoh のセッションの開き直し（Zephyr の pthread は、静的なスタックを解放しようとするように読める。5 回の開き直しでは異常なし） |
 | ルータの構成 | `rmw_zenohd` の設定を変えた場合の動作 |
-| NUCLEO-H753ZI のタイマの補正 | H743ZI2 と同じく ST-LINK の 8 MHz を使うので、同じずれが出る可能性が高い（未測定）。`CONFIG_MROS_Z_CLOCK_CALIBRATION` の対象に H753 を加え、補正の前後の周期を測る（[docs/clock.md](docs/clock.md)） |
+| NUCLEO-H753ZI の時計のずれ | H743ZI2 と同じく ST-LINK の 8 MHz を使うので、同じずれが出る可能性がある（未測定）。周期を測る（[docs/clock.md](docs/clock.md)） |
 | ルータなしの接続（[#12](https://github.com/yamati-kz/mrosz-test/issues/12)） | 3 台以上、Service / Action / Parameter、大きなメッセージ、ROS 2 のノード 2 つ以上との直接の接続（1 つなら、ノードが listen、ボードが client で動く）、AP の切断（docs/connection.md の「ルータなしでボード同士をつなぐ」） |
 
 ## 3. まだ対応していない機能

@@ -123,5 +123,5 @@ west flash -r openocd
 - 周期: `ros2 topic hz /topic` は 2.020 Hz（0.5 s 指定、間隔 0.494〜0.496 s、標準偏差 0.6 ms）。ばらつきは小さく、ずれの積み上がりはない
 - `rclcpp::init` の中で DHCPv4 を待つので、公式の `main()` のままで動く
 
-この約 1% のずれ（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)）は、ST-LINK が出す 8 MHz のずれが原因だった。今はタイマを補正している（[clock.md](clock.md)）。
+この約 1% のずれ（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)）は、ST-LINK が出す 8 MHz のずれが原因だった。mROS Z では補正しない（対処は [clock.md](clock.md)）。
 

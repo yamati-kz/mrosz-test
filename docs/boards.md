@@ -18,7 +18,7 @@
 
 - 1 と 2 は、`prj.conf` に `CONFIG_MROS_Z_APP=y` があるときだけ効く。書かずに、これまでどおり `CONFIG_MROS_Z=y` などをすべて自分で書いてもよい
 - Zephyr の SoC やボードの定義に既定値がある設定は、1 と 2 より優先される。例: ESP32-S3 の `CONFIG_MAIN_STACK_SIZE` は 4096 になる。このため `CONFIG_MAIN_STACK_SIZE` は `prj.conf` に書いている
-- マイコンに依存する C のコードは `platform/` に置く（`platform/stm32/`、`platform/wifi/`）
+- マイコンに依存する C のコードは `platform/` に置く（`platform/wifi/`）。時計のずれのような機種固有の事情は、コードではなく使い方の文書に書く（[clock.md](clock.md)）
 
 ## ボード
 
