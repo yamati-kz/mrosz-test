@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（msgs/std_msgs/msg/UInt32.msg）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/msgs/std_msgs/msg/UInt32.msg）。手で編集しない
 #ifndef STD_MSGS_MSG_U_INT32_HPP_
 #define STD_MSGS_MSG_U_INT32_HPP_
 

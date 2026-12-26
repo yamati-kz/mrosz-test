@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（msgs/builtin_interfaces/msg/Time.msg）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/msgs/builtin_interfaces/msg/Time.msg）。手で編集しない
 #ifndef BUILTIN_INTERFACES_MSG_TIME_HPP_
 #define BUILTIN_INTERFACES_MSG_TIME_HPP_
 

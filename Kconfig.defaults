@@ -2,7 +2,7 @@
 #
 # 値が決まる順（下ほど強い）:
 #   1. このファイル                  全ボード共通
-#   2. boards/<メーカ>/Kconfig       ボードやマイコンごとの差分
+#   2. platform/boards/<メーカ>/Kconfig       ボードやマイコンごとの差分
 #   3. サンプルの prj.conf           使う機能と、そのサンプルだけの値
 #   4. サンプルの boards/*.conf      そのサンプルを、そのボードで動かすときだけの値
 #   5. ビルドのときの指定（-DCONFIG_...、EXTRA_CONF_FILE）
@@ -16,12 +16,12 @@ config MROS_Z_APP
 	  Enable mROS Z and give the Zephyr options that it needs (network,
 	  POSIX, zenoh-pico, C++17, buffer and heap sizes) default values that
 	  suit the board. The values can still be changed in prj.conf.
-	  The differences between boards are in boards/<vendor>/Kconfig.
+	  The differences between boards are in platform/boards/<vendor>/.
 
 if MROS_Z_APP
 
 # 最初に見つかった既定値が使われるので、ボードごとの差分を、共通の値より先に読む
-rsource "boards/*/Kconfig"
+rsource "platform/boards/*/Kconfig"
 
 # --- mros-z と zenoh-pico（使う機能は、mros-z の Kconfig が select する）---
 
@@ -112,7 +112,7 @@ configdefault MAX_PTHREAD_COND_COUNT
 configdefault POSIX_THREAD_KEYS_MAX
 	default 8
 
-# --- スタック、ヒープ、ネットワークのバッファ（RAM の少ないボードは、boards/ で減らす）---
+# --- スタック、ヒープ、ネットワークのバッファ（RAM の少ないボードは、platform/boards/ で減らす）---
 # メインスレッドのスタック（CONFIG_MAIN_STACK_SIZE）は、サンプルの prj.conf に書く
 
 configdefault SYSTEM_WORKQUEUE_STACK_SIZE

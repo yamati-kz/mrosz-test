@@ -20,7 +20,7 @@ mros2-mbed / mros2-esp32 のサンプルが使う型に対応した。`.msg` か
 auto pub = node->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 10);
 ```
 
-型を足すには、`msgs/<パッケージ>/msg/<型名>.msg` を置いて、ヘッダを生成する。
+型を足すには、`interfaces/msgs/<パッケージ>/msg/<型名>.msg` を置いて、ヘッダを生成する。
 
 ```bash
 python3 tools/mros_z_gen.py                                  # include/ にヘッダを生成する
@@ -77,7 +77,7 @@ python3 tools/mros_z_gen.py --msgs-dir /opt/ros/jazzy/share --only sensor_msgs/m
 ```
 
 - `--msgs-dir` は何度でも指定でき、先に書いたものが優先される。`--msgs-dir` を使うときは、`--only` で型を指定する（ROS 2 全体を生成しないため）
-- 生成した `include/<パッケージ>/msg/*.hpp` は、リポジトリに入れて使う（`tools/mros_z_gen.py --check` の対象は、`msgs/` の型だけ）
+- 生成した `include/<パッケージ>/msg/*.hpp` は、リポジトリに入れて使う（`tools/mros_z_gen.py --check` の対象は、`interfaces/msgs/` の型だけ）
 - PC 上のテスト（`tests/host/run.sh`）に、全プリミティブ型、配列、定数、入れ子の配列、切れたデータの拒否を追加した。テスト用の `.msg` は `tests/host/msgs/`
 
 実機・ROS 2 での確認（2026-12-07、Nucleo-H743ZI2 と orin、ROS 2 Jazzy、rmw_zenoh_cpp）:

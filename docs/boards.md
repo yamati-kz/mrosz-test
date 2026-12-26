@@ -2,7 +2,7 @@
 
 [← README に戻る](../README.md)
 
-サンプルは、コードも `prj.conf` も変えずに、`-b` を変えるだけで複数のメーカのボード向けにビルドできる。マイコンやボードで変わる設定は、サンプルではなく `boards/<メーカ>/Kconfig` に書く。
+サンプルは、コードも `prj.conf` も変えずに、`-b` を変えるだけで複数のメーカのボード向けにビルドできる。マイコンやボードで変わる設定は、サンプルではなく `platform/boards/<メーカ>/Kconfig` に書く。
 
 ## 設定の置き場所
 
@@ -11,7 +11,7 @@
 | 順 | 場所 | 書くもの |
 |---|---|---|
 | 1 | `Kconfig.defaults` | 全ボード共通の値（ネットワーク、POSIX、zenoh-pico、C++17、ヒープとバッファの大きさ） |
-| 2 | `boards/<メーカ>/Kconfig` | ボードやマイコンごとの差分（Wi-Fi か Ethernet か、RAM に合わせたヒープの大きさなど） |
+| 2 | `platform/boards/<メーカ>/Kconfig` | ボードやマイコンごとの差分（Wi-Fi か Ethernet か、RAM に合わせたヒープの大きさなど） |
 | 3 | `workspace/<サンプル>/prj.conf` | 使う機能（`CONFIG_MROS_Z_PUBLISHER` など）と、そのサンプルだけの値 |
 | 4 | `workspace/<サンプル>/boards/<ボード>.conf` | そのサンプルを、そのボードで動かすときだけの値（例: `parameter_cpp`） |
 | 5 | `-DCONFIG_...`、`EXTRA_CONF_FILE` | 環境ごとの値（locator、Wi-Fi の SSID とパスワード） |
@@ -25,11 +25,11 @@
 | メーカ | ボード（`-b`） | ネットワーク | 差分 | 確認 |
 |---|---|---|---|---|
 | ST | `nucleo_h743zi` | Ethernet | なし（共通の値のまま） | 実機、CI（`pub_image` を除くサンプル） |
-| Espressif | `esp32s3_devkitc/esp32s3/procpu` | Wi-Fi | `boards/espressif/Kconfig` | 実機、CI（代表のサンプル。Wi-Fi の blob なし）。[esp32s3.md](esp32s3.md) |
-| NXP | `frdm_mcxn947/mcxn947/cpu0` | Ethernet | `boards/nxp/Kconfig` | **ビルドだけ**（CI は代表のサンプル） |
+| Espressif | `esp32s3_devkitc/esp32s3/procpu` | Wi-Fi | `platform/boards/espressif/Kconfig` | 実機、CI（代表のサンプル。Wi-Fi の blob なし）。[esp32s3.md](esp32s3.md) |
+| NXP | `frdm_mcxn947/mcxn947/cpu0` | Ethernet | `platform/boards/nxp/Kconfig` | **ビルドだけ**（CI は代表のサンプル） |
 | Renesas | `ek_ra8m1` | Ethernet | なし（共通の値のまま） | **ビルドだけ**（CI は代表のサンプル） |
 
-### 実機確認の結果（2026-12-26、設定を `boards/` へ分けた版）
+### 実機確認の結果（2026-12-26、設定を `platform/boards/` へ分けた版）
 
 | ボード | 確認したこと | 結果 |
 |---|---|---|
@@ -53,6 +53,8 @@
 - ESP32-S3 では、ビルドに `~/.config/mros-z/wifi.conf` を自動で足す（場所は環境変数 `WIFI_CONF` で変えられる）
 - その他のボードで `-p` を必須にしているのは、つながっている別のボードのログを読んで、誤って合格にしないため
 
+型番ごとの差分は `platform/boards/<メーカ>/Kconfig.<系列>` に分け、`Kconfig` から `rsource` で読み込む。ビルド対象のボードは `platform/boards/<メーカ>/targets` に書く（[architecture.md](architecture.md)）。
+
 ## ボードを追加する
 
 1. まず、何も足さずにビルドする
@@ -61,7 +63,7 @@
    west build -p -b <ボード名> mros-z/workspace/pub_string
    ```
 
-2. ビルドの最後に出る RAM の使用率を見る。足りないか余裕がなければ、`boards/<メーカ>/Kconfig` に差分を書く（ファイルを作るだけで読み込まれる）
+2. ビルドの最後に出る RAM の使用率を見る。足りないか余裕がなければ、`platform/boards/<メーカ>/Kconfig` に差分を書く（ファイルを作るだけで読み込まれる）
 
    ```
    if SOC_MCXN947_CPU0

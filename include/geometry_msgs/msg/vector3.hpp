@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（msgs/geometry_msgs/msg/Vector3.msg）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/msgs/geometry_msgs/msg/Vector3.msg）。手で編集しない
 #ifndef GEOMETRY_MSGS_MSG_VECTOR3_HPP_
 #define GEOMETRY_MSGS_MSG_VECTOR3_HPP_
 

@@ -81,7 +81,7 @@ jobs:
             toolchain: xtensa-espressif_esp32s3_zephyr-elf
             # EXTRA_CONF_FILE の相対パスは、サンプルのディレクトリが基準
             args: -DEXTRA_CONF_FILE=wifi.conf.example -DCONFIG_BUILD_ONLY_NO_BLOBS=y
-          # 各メーカの代表のボード。Topic の送信と受信、Service の 3 つで、boards/<メーカ>/Kconfig を確かめる
+          # 各メーカの代表のボード。Topic の送信と受信、Service の 3 つで、platform/boards/<メーカ>/Kconfig を確かめる
           # sample を "workspace/..." と書くのは、上の nucleo_h743zi 向けと別のジョブにするため。
           # 上の matrix に board を足すと、ジョブ名が変わり、main の必須チェック（ルールセット）に合わなくなる
           # Espressif（ESP32-S3、Wi-Fi）。受信は、上の esp32s3_wifi_sample で確認している

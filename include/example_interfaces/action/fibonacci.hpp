@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（actions/example_interfaces/action/Fibonacci.action）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/actions/example_interfaces/action/Fibonacci.action）。手で編集しない
 #ifndef EXAMPLE_INTERFACES_ACTION_FIBONACCI_HPP_
 #define EXAMPLE_INTERFACES_ACTION_FIBONACCI_HPP_
 

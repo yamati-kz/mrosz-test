@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（msgs/unique_identifier_msgs/msg/UUID.msg）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/msgs/unique_identifier_msgs/msg/UUID.msg）。手で編集しない
 #ifndef UNIQUE_IDENTIFIER_MSGS_MSG_UUID_HPP_
 #define UNIQUE_IDENTIFIER_MSGS_MSG_UUID_HPP_
 

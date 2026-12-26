@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（msgs/rcl_interfaces/msg/ListParametersResult.msg）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/msgs/rcl_interfaces/msg/ListParametersResult.msg）。手で編集しない
 #ifndef RCL_INTERFACES_MSG_LIST_PARAMETERS_RESULT_HPP_
 #define RCL_INTERFACES_MSG_LIST_PARAMETERS_RESULT_HPP_
 

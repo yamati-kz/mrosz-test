@@ -24,7 +24,7 @@ rclcpp::spin(node);
 - C API: `mros_z_create_service_raw`、`mros_z_service_respond_raw`、`mros_z_request_release`（`mros_z.h`）
 - コールバックは、Topic の Subscription と同じく、`spin` / `spin_some` を呼んだスレッドで実行する。コールバックが戻ると、`response` が返信される
 - 受信した Request は、返信するまで保持する。個数の上限は `CONFIG_MROS_Z_MAX_PENDING_REQUESTS`（既定 4）。超えたときは、古いものから返信せずに捨てる（クライアントはタイムアウトする）。Service の個数の上限は `CONFIG_MROS_Z_MAX_SERVICES`（既定 4）
-- `.srv` からの生成: `srvs/<パッケージ>/srv/<型名>.srv` を置いて `python3 tools/mros_z_gen.py` を実行すると、`include/<パッケージ>/srv/<snake_case>.hpp` ができる。`--only example_interfaces/srv/AddTwoInts --msgs-dir <DIR>` のように、`.msg` と同じ使い方で、任意の場所の `.srv` も生成できる
+- `.srv` からの生成: `interfaces/srvs/<パッケージ>/srv/<型名>.srv` を置いて `python3 tools/mros_z_gen.py` を実行すると、`include/<パッケージ>/srv/<snake_case>.hpp` ができる。`--only example_interfaces/srv/AddTwoInts --msgs-dir <DIR>` のように、`.msg` と同じ使い方で、任意の場所の `.srv` も生成できる
 - Service の型ハッシュは、Request / Response と、rosidl が足す Event の型記述から計算する。`example_interfaces/srv/AddTwoInts` は、rmw_zenoh のドキュメントにある値（`RIHS01_e118de6b...`）と一致する。ROS 2 が入った PC では、`--verify-ros /opt/ros/jazzy/share` で照合できる
 - 制限: Service の QoS は固定（reliable、volatile、depth 10）、`rmw_request_id_t` 付きのコールバックには未対応、Client（`create_client`）は「Service Client」の節を参照
 

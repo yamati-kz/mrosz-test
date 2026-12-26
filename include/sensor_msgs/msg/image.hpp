@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（msgs/sensor_msgs/msg/Image.msg）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/msgs/sensor_msgs/msg/Image.msg）。手で編集しない
 #ifndef SENSOR_MSGS_MSG_IMAGE_HPP_
 #define SENSOR_MSGS_MSG_IMAGE_HPP_
 
