@@ -593,7 +593,7 @@
     - 判断: `CONFIG_MROS_Z_ZENOH_LEASE_MS` は残した（#43 からの使い方を変えない）
   - `CMakeLists.txt`: 1.8.0 用の `zenoh_generic_config.h` の生成を外し、2 つの lease の値が違えばビルドを止める確認だけにした
   - 23 の `prj.conf` の参照先の URL を 1.10.2 に
-  - `patches/zenoh-pico-1.8.0/`: 1.8.0 向けの修正（`_z_reopen` の patch）、fork の持ち主への提案文（英語、未提出）、1.8.0 に戻す場合の注意（日本語）
+  - `patches/zenoh-pico-1.8.0/`（削除して [#83](https://github.com/yamati-kz/mrosz-test/issues/83) に移動）: 1.8.0 向けの修正（`_z_reopen` の patch）、fork の持ち主への提案文（英語、未提出）、1.8.0 に戻す場合の注意（日本語）
   - README: 版の表、lease の節（しくみ、RCVTIMEO、1.10.2 の実機の結果）
 - 確認（PC）:
   - pub_string をビルド → `CONFIG_ZENOH_PICO_TRANSPORT_LEASE=60000`、12 の機能と `CONFIG_NET_CONTEXT_RCVTIMEO=y` が有効。警告 0

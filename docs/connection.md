@@ -44,7 +44,7 @@ west build ... -- -DEXTRA_CFLAGS="-DZENOH_DEBUG=2 -DZENOH_LOG_PRINT=printk"
 | pub_string、mturtle_teleop を各 2 分（lease 60000 と 10000 で比較） | 受信数は同じ（pub_string 121 通、mturtle_teleop は cmd_vel 33 通と `TURTLE MOVED`）。ルータから見たボードの接続は、60000 では 2 分間 1 本のまま、10000 では約 30 秒ごとに張り直し |
 | client_add_two_ints を 2 分（同上） | どちらも 122 回成功、失敗 0 回（応答を毎秒受け取るので、10000 でも切れなかった） |
 
-1.8.0 のときは、再接続の途中の `abort()`（zenoh-pico の assert）そのものは直していなかった（原因は #42 に記録、1.8.0 向けの修正案は `patches/zenoh-pico-1.8.0/`）。1.10.2 では再接続の作りが変わり、上の表のとおり起きていない。
+1.8.0 のときは、再接続の途中の `abort()`（zenoh-pico の assert）そのものは直していなかった（原因は #42 に記録、1.8.0 向けの修正案は [#83](https://github.com/yamati-kz/mrosz-test/issues/83)）。1.10.2 では再接続の作りが変わり、上の表のとおり起きていない。
 
 ## ルータなしでボード同士をつなぐ（peer、#12）
 
@@ -202,10 +202,10 @@ ROS 2 のノードが見つけてつなぐ形は、上の「ROS 2 のノード�
 ### 制限（zenoh-pico 1.10.2）
 
 - 待ち受ける側は、相手の liveliness トークンを、全接続で共通の番号の表に入れ、切断しても消さない（`src/session/liveliness.c`）。番号は起動のたびに 1 から始まるので、`CONFIG_MROS_Z_RANDOM_ENTITY_ID` が無いと、再起動した相手を `Duplicate token id` として毎回切断する
-  - **2026-12-24 から、mros-z は zenoh-pico を変更せず、`src/mros_z_zenoh_hooks.c` で避ける**（受信した宣言の番号に相手の番号を足し、相手が切れたら、その相手のトークンと宣言の記録を消す）。2026-12-21〜24 は、zenoh-pico に修正を当てていた（`patches/zenoh-pico-1.10.2/for-1.10.2/0001-liveliness-scope-remote-tokens-per-peer.patch`。以下は、その修正の説明）。トークンを（相手, 番号）で持ち、相手が切れたら（read タスクが切断を見つけたとき、lease 切れのとき）、その相手のトークンを取り消す。liveliness の購読者（Client の Server の監視）にも、取り消しとして届く。H743 の FLASH は +128 バイト（`sub_string`、peer）
+  - **2026-12-24 から、mros-z は zenoh-pico を変更せず、`src/mros_z_zenoh_hooks.c` で避ける**（受信した宣言の番号に相手の番号を足し、相手が切れたら、その相手のトークンと宣言の記録を消す）。2026-12-21〜24 は、zenoh-pico に修正を当てていた（[#83](https://github.com/yamati-kz/mrosz-test/issues/83) の記録にある `0001-liveliness-scope-remote-tokens-per-peer.patch`。以下は、その修正の説明）。トークンを（相手, 番号）で持ち、相手が切れたら（read タスクが切断を見つけたとき、lease 切れのとき）、その相手のトークンを取り消す。liveliness の購読者（Client の Server の監視）にも、取り消しとして届く。H743 の FLASH は +128 バイト（`sub_string`、peer）
   - 修正の後、起動し直した ROS 2 のノードは、つながり直せるようになった（上の表）。`CONFIG_MROS_Z_RANDOM_ENTITY_ID` は、今のまま残す（修正の後のボード同士の試験は、上の表の ESP32-S3 の 5 回だけ）
   - 下の、ヒープが減る問題の残りは、相手が宣言したもの（購読者・queryable・トークン）の記録（`src/session/interest.c` の `_remote_declares`）だった。番号と種類だけで探し、相手が切れても消さない。2 つ目の修正（`0002-interest-scope-remote-declares-per-peer.patch`）で、記録を（相手, 番号, 種類）で探し、相手が切れたらその相手の記録を消す。2 つの修正で、ヒープは増えなくなった（上の表）
-  - 本家の main では、宣言の記録の問題は直っている。トークンの問題は残っていて、PR 案がある（未投稿。[patches/zenoh-pico-1.10.2/](../patches/zenoh-pico-1.10.2/README.md)、2026-12-24 に確認）
+  - 本家の main では、宣言の記録の問題は直っている。トークンの問題は残っていて、PR 案がある（未投稿。[#83](https://github.com/yamati-kz/mrosz-test/issues/83)、2026-12-24 に確認）
 - （修正前の記録。今は直っている）消えないトークンのため、**つなぐ側が再起動するたびに、待ち受ける側のヒープが 728 バイトずつ減る**（publisher 1 つの ESP32-S3 を 50 回リセットして、12,800 → 49,200 バイト）。待ち受ける側（H743、`CONFIG_HEAP_MEM_POOL_SIZE=150000`）で使える総量は、実機で読むと 149,572 バイトだった。計算上は (149,572 − 12,800 − 一時的な増加 約 2,000) ÷ 728 で、約 185 回で使い切る（使い切るまでの試験はしていない）。待ち受ける側を再起動すると戻る。リセットが無ければ、30 分間増えなかった
 - つなぐ側が再起動すると、待ち受ける側は、古い接続が lease で片付くまで（10 秒前後）CPU を使い続け、優先度の低いスレッド（ログの出力など）が動かない。`CONFIG_ZENOH_PICO_RUNTIME_IDLE_READ_TASK_SLEEP` では直らなかった
 - 確認していないこと: 3 台以上の接続、Service / Action / Parameter、分割が要る大きなメッセージ、30 分を超える連続運転、ROS 2 のノードが 2 つ以上あるときの直接の接続、ボードを先に起動したときの直接の接続、Wi-Fi の AP の切断、マルチキャストの通信（UDP の peer）、返事をするボードの Wi-Fi の再接続、相手が複数返事をしたときの選び方

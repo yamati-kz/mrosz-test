@@ -173,7 +173,7 @@ west flash -r openocd
 picocom -q -b 115200 /dev/ttyACM0   # 終了は Ctrl+A のあと Ctrl+X
 ```
 
-zenoh-pico は、本家の 1.10.2 を変更せずに使う。1.10.2 の次の問題は、[src/mros_z_zenoh_hooks.c](src/mros_z_zenoh_hooks.c) で避けている（リンカの `--wrap` で、zenoh-pico の一部の関数の呼び出しを mROS Z の関数へ回す）。zenoh-pico の内部の関数を使うので、1.10.2 以外の版ではビルドが止まる。本家の状況と PR 案は [patches/zenoh-pico-1.10.2/](patches/zenoh-pico-1.10.2/README.md) にある。
+zenoh-pico は、本家の 1.10.2 を変更せずに使う。1.10.2 の次の問題は、[src/mros_z_zenoh_hooks.c](src/mros_z_zenoh_hooks.c) で避けている（リンカの `--wrap` で、zenoh-pico の一部の関数の呼び出しを mROS Z の関数へ回す）。zenoh-pico の内部の関数を使うので、1.10.2 以外の版ではビルドが止まる。本家の状況と PR 案は [#83](https://github.com/yamati-kz/mrosz-test/issues/83) にある。
 
 - peer モードで、切れた相手の liveliness token と宣言の記録が残る（起動し直した ROS 2 ノードがつながらなくなる、相手がつなぎ直すたびにヒープが減る）
 - TCP の送信が途中までしか受け付けられなかったとき、残りが捨てられる（接続が切れ、以後の送信がすべて失敗する）
@@ -338,6 +338,6 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 ## 関連ファイル
 
 - [TODO.md](TODO.md): 残っている課題の一覧（優先度つき）
-- [patches/zenoh-pico-1.10.2/](patches/zenoh-pico-1.10.2/README.md): zenoh-pico 1.10.2 の問題と、本家への PR 案
+- [#83](https://github.com/yamati-kz/mrosz-test/issues/83): zenoh-pico 1.10.2 の問題と、本家への PR 案
 - [NOTES.md](NOTES.md): lease、zenoh-pico 1.10.2 への移行などの調査ログ
 - [CLAUDE.md](CLAUDE.md): ビルド用 PC での実機テスト手順（`tools/hw_test.sh`）
