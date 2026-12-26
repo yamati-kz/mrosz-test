@@ -59,9 +59,6 @@ jobs:
           - ros2_listener
           - ros2_action_server
           - ros2_action_server_not_composable
-        # 全サンプルをビルドするのは、このボードだけ。ほかのボードは include に書く
-        # （ここに board があるので、include の board 違いの行は、別のジョブになる）
-        board: [nucleo_h743zi]
         include:
           # C の API（mros_z.h）のビルド確認
           - sample: c_api
@@ -86,28 +83,38 @@ jobs:
             # EXTRA_CONF_FILE の相対パスは、サンプルのディレクトリが基準
             args: -DEXTRA_CONF_FILE=wifi.conf.example -DCONFIG_BUILD_ONLY_NO_BLOBS=y
           # 各メーカの代表のボード。Topic の送信と受信、Service の 3 つで、boards/<メーカ>/Kconfig を確かめる
+          # sample を "workspace/..." と書くのは、上の nucleo_h743zi 向けと別のジョブにするため。
+          # 上の matrix に board を足すと、ジョブ名が変わり、main の必須チェック（ルールセット）に合わなくなる
           # Espressif（ESP32-S3、Wi-Fi）。受信は、上の esp32s3_wifi_sample で確認している
-          - sample: pub_string
+          - sample: workspace/pub_string
+            dir: .
             board: esp32s3_devkitc/esp32s3/procpu
             toolchain: xtensa-espressif_esp32s3_zephyr-elf
             args: -DEXTRA_CONF_FILE=../esp32s3_wifi_sample/wifi.conf.example -DCONFIG_BUILD_ONLY_NO_BLOBS=y
-          - sample: service_add_two_ints
+          - sample: workspace/service_add_two_ints
+            dir: .
             board: esp32s3_devkitc/esp32s3/procpu
             toolchain: xtensa-espressif_esp32s3_zephyr-elf
             args: -DEXTRA_CONF_FILE=../esp32s3_wifi_sample/wifi.conf.example -DCONFIG_BUILD_ONLY_NO_BLOBS=y
           # NXP（FRDM-MCXN947、Ethernet）
-          - sample: pub_string
+          - sample: workspace/pub_string
+            dir: .
             board: frdm_mcxn947/mcxn947/cpu0
-          - sample: sub_string
+          - sample: workspace/sub_string
+            dir: .
             board: frdm_mcxn947/mcxn947/cpu0
-          - sample: service_add_two_ints
+          - sample: workspace/service_add_two_ints
+            dir: .
             board: frdm_mcxn947/mcxn947/cpu0
           # Renesas（EK-RA8M1、Ethernet）
-          - sample: pub_string
+          - sample: workspace/pub_string
+            dir: .
             board: ek_ra8m1
-          - sample: sub_string
+          - sample: workspace/sub_string
+            dir: .
             board: ek_ra8m1
-          - sample: service_add_two_ints
+          - sample: workspace/service_add_two_ints
+            dir: .
             board: ek_ra8m1
     steps:
       # west.yml の self.path が mros-z なので、この名前のディレクトリへ取得する
