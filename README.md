@@ -127,13 +127,12 @@ mros-z/
 ├── CMakeLists.txt       # Zephyr モジュールのビルド定義
 ├── Kconfig              # CONFIG_MROS_Z, CONFIG_MROS_Z_LOCATOR など
 ├── Kconfig.defaults     # サンプルが使う、全ボード共通の既定値（CONFIG_MROS_Z_APP）
-├── boards/              # ボードごとの設定の差分（メーカ別。docs/boards.md）
 ├── west.yml             # Zephyr と zenoh-pico を外から参照（含めない）
 ├── zephyr/              # Zephyr モジュールとしての定義（module.yml）
-├── platform/            # 環境に依存する処理（ネットワーク接続。wifi/ は Wi-Fi への接続、stm32/ はタイマの補正）
+├── platform/            # 環境に依存する処理（ネットワーク接続。boards/ はメーカ別の設定、wifi/ と ethernet/。docs/architecture.md）
 ├── include/             # 公開ヘッダ（mros_z の C API、rclcpp 互換、メッセージ型）
 ├── src/                 # mros-z 本体（機能ごとにファイルを分け、使う分だけリンクする。docs/footprint.md）
-├── msgs/ srvs/ actions/ # ヘッダの生成元（tools/mros_z_gen.py）
+├── interfaces/          # ヘッダの生成元（msgs/ srvs/ actions/。tools/mros_z_gen.py）
 ├── tests/               # PC 上のテストと、C API のビルド確認
 ├── tools/               # 実機テスト（hw_test.sh、hw_sweep.sh）、ヘッダの生成（mros_z_gen.py）
 ├── docs/                # 機能ごとの詳細ドキュメントと実機確認の結果
@@ -189,7 +188,7 @@ git -C modules/lib/zenoh-pico checkout -- .
 
 ### ボードごとの設定
 
-サンプルの `prj.conf` には使う機能だけを書き、`CONFIG_MROS_Z_APP=y` で、ネットワークやヒープなどの既定値を入れる。共通の値は `Kconfig.defaults`、ボードごとの差分は `boards/<メーカ>/Kconfig` にあり、`-b` で選んだボードに合わせて自動で決まる。ボードの追加のしかたは [docs/boards.md](docs/boards.md)。
+サンプルの `prj.conf` には使う機能だけを書き、`CONFIG_MROS_Z_APP=y` で、ネットワークやヒープなどの既定値を入れる。共通の値は `Kconfig.defaults`、ボードごとの差分は `platform/boards/<メーカ>/Kconfig` にあり、`-b` で選んだボードに合わせて自動で決まる。ボードの追加のしかたは [docs/boards.md](docs/boards.md)。
 
 ### 使う機能を選ぶ
 

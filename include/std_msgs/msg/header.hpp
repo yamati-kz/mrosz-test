@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（msgs/std_msgs/msg/Header.msg）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/msgs/std_msgs/msg/Header.msg）。手で編集しない
 #ifndef STD_MSGS_MSG_HEADER_HPP_
 #define STD_MSGS_MSG_HEADER_HPP_
 

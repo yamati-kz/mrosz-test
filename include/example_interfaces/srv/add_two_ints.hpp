@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（srvs/example_interfaces/srv/AddTwoInts.srv）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/srvs/example_interfaces/srv/AddTwoInts.srv）。手で編集しない
 #ifndef EXAMPLE_INTERFACES_SRV_ADD_TWO_INTS_HPP_
 #define EXAMPLE_INTERFACES_SRV_ADD_TWO_INTS_HPP_
 

@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（msgs/rcl_interfaces/msg/ParameterType.msg）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/msgs/rcl_interfaces/msg/ParameterType.msg）。手で編集しない
 #ifndef RCL_INTERFACES_MSG_PARAMETER_TYPE_HPP_
 #define RCL_INTERFACES_MSG_PARAMETER_TYPE_HPP_
 

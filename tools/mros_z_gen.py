@@ -10,7 +10,7 @@ mros-z のメッセージ型の生成 (#msg-types, #10)
   （default 値と定数は含めない。json.dumps は既定の区切りのまま）
   確認済み: std_msgs/msg/String が ROS 2 の値 (RIHS01_df668c74...) と一致する。
 
-.action（actions/<pkg>/action/<Name>.action、#17）からは、include/<pkg>/action/<snake_name>.hpp を生成する。
+.action（interfaces/actions/<pkg>/action/<Name>.action、#17）からは、include/<pkg>/action/<snake_name>.hpp を生成する。
 Goal / Result / Feedback の構造体と、SendGoal / GetResult / FeedbackMessage の型名と型ハッシュが入る。
 
 対応する .msg の記法:
@@ -20,7 +20,7 @@ Goal / Result / Feedback の構造体と、SendGoal / GetResult / FeedbackMessag
   非対応: wchar（ROS 2 の .msg にもない。エラーで止まる）。string / wstring の既定値と配列の既定値は無視する
 
 使い方:
-  tools/mros_z_gen.py                      # msgs/ の全型を include/ へ生成する
+  tools/mros_z_gen.py                      # interfaces/msgs/ の全型を include/ へ生成する
   tools/mros_z_gen.py --check              # 生成結果が include/ と一致するか確認する（差分があれば 1）
   tools/mros_z_gen.py --only sensor_msgs/msg/Imu --msgs-dir /opt/ros/jazzy/share
                                            # ROS 2 の .msg から、指定した型と、参照先の型だけを生成する
@@ -30,7 +30,7 @@ Goal / Result / Feedback の構造体と、SendGoal / GetResult / FeedbackMessag
                                            # ROS 2 が入った PC で、ハッシュを ROS 2 の値と比べる
                                            # （--only と組み合わせると、その型だけを比べる）
 
---msgs-dir は何度でも指定でき、先に書いたものが優先される（msgs/ は最後）。
+--msgs-dir は何度でも指定でき、先に書いたものが優先される（interfaces/msgs/ は最後）。
 --msgs-dir を使うときは、--only で生成する型を指定する（ROS 2 全体を生成しないため）。
 """
 import argparse
@@ -144,8 +144,8 @@ class Msg:
 
 
 def load_msgs(extra_dirs):
-    """(全型の辞書, msgs/ にある型の集合)。<DIR>/<pkg>/msg/<Name>.msg を探す。先に書いた DIR が優先"""
-    default = os.path.join(ROOT, "msgs")
+    """(全型の辞書, interfaces/msgs/ にある型の集合)。<DIR>/<pkg>/msg/<Name>.msg を探す。先に書いた DIR が優先"""
+    default = os.path.join(ROOT, "interfaces", "msgs")
     roots = [os.path.abspath(d) for d in extra_dirs] + [default]
     msgs, local = {}, set()
     for root in roots:
@@ -180,8 +180,8 @@ class Srv:
 
 
 def load_srvs(extra_dirs):
-    """(全 Service の辞書, srvs/ にある Service の集合)。<DIR>/<pkg>/srv/<Name>.srv を探す"""
-    default = os.path.join(ROOT, "srvs")
+    """(全 Service の辞書, interfaces/srvs/ にある Service の集合)。<DIR>/<pkg>/srv/<Name>.srv を探す"""
+    default = os.path.join(ROOT, "interfaces", "srvs")
     roots = [os.path.abspath(d) for d in extra_dirs] + [default]
     srvs, local = {}, set()
     for root in roots:
@@ -220,8 +220,8 @@ class Action:
 
 
 def load_actions(extra_dirs):
-    """(全 Action の辞書, actions/ にある Action の集合)。<DIR>/<pkg>/action/<Name>.action を探す"""
-    default = os.path.join(ROOT, "actions")
+    """(全 Action の辞書, interfaces/actions/ にある Action の集合)。<DIR>/<pkg>/action/<Name>.action を探す"""
+    default = os.path.join(ROOT, "interfaces", "actions")
     roots = [os.path.abspath(d) for d in extra_dirs] + [default]
     actions, local = {}, set()
     for root in roots:
@@ -416,7 +416,7 @@ def generate(msgs, m):
     pkg, name = m.pkg, m.name
     guard = f"{pkg}_MSG_{snake(name)}_HPP_".upper()
     full_cpp = f"{pkg}::msg::{name}"
-    out = [f"// 自動生成: tools/mros_z_gen.py（msgs/{pkg}/msg/{name}.msg）。手で編集しない",
+    out = [f"// 自動生成: tools/mros_z_gen.py（interfaces/msgs/{pkg}/msg/{name}.msg）。手で編集しない",
            f"#ifndef {guard}", f"#define {guard}", ""] + include_lines(msgs, [m]) + [
            "", f"namespace {pkg} {{", "namespace msg {", ""]
     out += struct_lines(msgs, m, name)
@@ -474,7 +474,7 @@ def generate_srv(msgs, srv):
     pkg, name = srv.pkg, srv.name
     guard = f"{pkg}_SRV_{snake(name)}_HPP_".upper()
     full_cpp = f"{pkg}::srv::{name}"
-    out = [f"// 自動生成: tools/mros_z_gen.py（srvs/{pkg}/srv/{name}.srv）。手で編集しない",
+    out = [f"// 自動生成: tools/mros_z_gen.py（interfaces/srvs/{pkg}/srv/{name}.srv）。手で編集しない",
            f"#ifndef {guard}", f"#define {guard}", ""] + include_lines(msgs, [srv.request, srv.response]) + [
            "", f"namespace {pkg} {{", "namespace srv {", "", f"struct {name} {{"]
     out += struct_lines(msgs, srv.request, "Request", "\t")
@@ -524,7 +524,7 @@ def generate_action(msgs, act):
     full_cpp = f"{pkg}::action::{name}"
     hashes = action_hashes(msgs, act)
     labels = ("Goal", "Result", "Feedback")
-    out = [f"// 自動生成: tools/mros_z_gen.py（actions/{pkg}/action/{name}.action）。手で編集しない",
+    out = [f"// 自動生成: tools/mros_z_gen.py（interfaces/actions/{pkg}/action/{name}.action）。手で編集しない",
            f"#ifndef {guard}", f"#define {guard}", ""] + include_lines(msgs, list(act.parts)) + [
            "", f"namespace {pkg} {{", "namespace action {", "", f"struct {name} {{"]
     for part, label in zip(act.parts, labels):

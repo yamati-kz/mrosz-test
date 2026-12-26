@@ -1,5 +1,3 @@
-# Espressif のボードの差分（共通の値は ../../Kconfig.defaults）
-
 if SOC_SERIES_ESP32S3
 
 # 確認に使ったボードは ESP32-S3-DevKitC-1（esp32s3_devkitc/esp32s3/procpu）。

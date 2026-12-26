@@ -68,4 +68,4 @@ tools/hw_sweep.sh <sample> -a '-DEXTRA_CXXFLAGS=-DX={}' -B "LO HI" -r 50   # 成
 
 ## リポジトリの構成
 
-`platform/`（ネットワーク接続）、`Kconfig.defaults`（全ボード共通の既定値）、`boards/`（ボードごとの設定の差分、`docs/boards.md`）、`workspace/`（サンプル）、`src/` と `include/`（本体）、`msgs/` `srvs/` `actions/`（型の生成元、`tools/mros_z_gen.py`）、`tests/`（PC 上のテストと C API の確認）、`tools/`（実機テストの道具）。詳細は `README.md` を参照。
+`platform/`（ネットワーク接続）、`Kconfig.defaults`（全ボード共通の既定値）、`platform/boards/`（ボードごとの設定の差分、`docs/boards.md`）、`workspace/`（サンプル）、`src/` と `include/`（本体）、`msgs/` `srvs/` `actions/`（型の生成元、`tools/mros_z_gen.py`）、`tests/`（PC 上のテストと C API の確認）、`tools/`（実機テストの道具）。詳細は `README.md` を参照。

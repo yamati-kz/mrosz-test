@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（msgs/action_msgs/msg/GoalStatusArray.msg）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/msgs/action_msgs/msg/GoalStatusArray.msg）。手で編集しない
 #ifndef ACTION_MSGS_MSG_GOAL_STATUS_ARRAY_HPP_
 #define ACTION_MSGS_MSG_GOAL_STATUS_ARRAY_HPP_
 

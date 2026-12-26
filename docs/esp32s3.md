@@ -124,7 +124,7 @@ ESP32-S3-DevKitC-1 v1.0（チップのリビジョン v0.1、フラッシュ 16 
 
 ### ESP32-S3 から publish する
 
-既存の `pub_string` を、コードを変えずに使える。ESP32-S3 向けの設定（Wi-Fi、小さめのヒープなど）は `boards/espressif/Kconfig` から自動で入るので、`wifi.conf` だけを指定する（[boards.md](boards.md)）。
+既存の `pub_string` を、コードを変えずに使える。ESP32-S3 向けの設定（Wi-Fi、小さめのヒープなど）は `platform/boards/espressif/Kconfig` から自動で入るので、`wifi.conf` だけを指定する（[boards.md](boards.md)）。
 
 ```bash
 W=$PWD/mros-z/workspace
@@ -136,7 +136,7 @@ west flash -d build_esp32s3_pub --esp-device /dev/ttyUSB0
 
 - 起動直後に送った最初の 1 件（番号 0）は、H743 にも orin にも届かなかった。受け手とつながる前に送ったためとみられる
 - `node name 'mros_z_node' is ignored` の警告が出るのは、ノード名に `CONFIG_MROS_Z_NODE_NAME`（`esp32s3_node`）を使うため。動作に影響はない
-- 以下の実機の結果は、`esp32s3_wifi_sample` の `prj.conf` を重ねてビルドしていたとき（2026-12-26 に設定を `boards/` へ分ける前）のもの
+- 以下の実機の結果は、`esp32s3_wifi_sample` の `prj.conf` を重ねてビルドしていたとき（2026-12-26 に設定を `platform/boards/` へ分ける前）のもの
 - 同じ重ね方で、次の 10 サンプルが、実機でそれぞれ一度は通った（2026-12-20〜21、#67）: `echoback_string`、`echoreply_string`、`ros2_talker`、`ros2_listener`、`service_add_two_ints`、`client_add_two_ints`、`action_fibonacci`、`action_client_fibonacci`、`qos`、`parameter_cpp`。`action_client_fibonacci` と `qos` は、最初は失敗し、やり直して通った
 - 残りの 16 サンプルも、実機でそれぞれ一度は通った（2026-12-24、つなぎ直しの不具合を直す前）: `cpp_check`、`sub_string`、`pub_float32`、`sub_uint16`、`pub_twist`、`sub_pose`、`pub_image`、`pub_imu`、`sub_imu`、`executor`、`multi_threaded_executor`、`echoreply_wstring`（7 件中 7 件）、`pub_long_string_sub_crc`（4343 バイト、CRC の一致 31 件）、`mturtle_teleop`、`ros2_action_server`、`ros2_action_server_not_composable`。`mturtle_teleop_joy` は対象外（作りかけ）
 - まれに、起動の後の送信がすべて失敗し続ける問題（`zenoh err -100`）があった。2026-12-22 に原因が分かり、直した（今は `src/mros_z_zenoh_hooks.c`。下の確認は、zenoh-pico に修正 `0003-tcp-zephyr-send-all-bytes.patch`（[#83](https://github.com/yamati-kz/mrosz-test/issues/83)） を当てた版での結果）

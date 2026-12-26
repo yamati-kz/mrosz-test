@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（srvs/action_msgs/srv/CancelGoal.srv）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/srvs/action_msgs/srv/CancelGoal.srv）。手で編集しない
 #ifndef ACTION_MSGS_SRV_CANCEL_GOAL_HPP_
 #define ACTION_MSGS_SRV_CANCEL_GOAL_HPP_
 

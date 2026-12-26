@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（msgs/example_interfaces/msg/WString.msg）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/msgs/example_interfaces/msg/WString.msg）。手で編集しない
 #ifndef EXAMPLE_INTERFACES_MSG_W_STRING_HPP_
 #define EXAMPLE_INTERFACES_MSG_W_STRING_HPP_
 

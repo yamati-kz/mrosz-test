@@ -1,4 +1,4 @@
-// 自動生成: tools/mros_z_gen.py（srvs/rcl_interfaces/srv/ListParameters.srv）。手で編集しない
+// 自動生成: tools/mros_z_gen.py（interfaces/srvs/rcl_interfaces/srv/ListParameters.srv）。手で編集しない
 #ifndef RCL_INTERFACES_SRV_LIST_PARAMETERS_HPP_
 #define RCL_INTERFACES_SRV_LIST_PARAMETERS_HPP_
 

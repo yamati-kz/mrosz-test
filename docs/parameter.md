@@ -22,7 +22,7 @@ std::string v = node->get_parameter("my_parameter").as_string();
 
 - 型: bool / int / double / string と、それぞれの配列、byte 配列
 - 範囲（integer_range / floating_point_range）と read_only の検査、`set_parameters_atomically`
-- `rcl_interfaces` の msg / srv は `msgs/`、`srvs/` に同梱し、`tools/mros_z_gen.py` で生成
+- `rcl_interfaces` の msg / srv は `interfaces/msgs/`、`interfaces/srvs/` に同梱し、`tools/mros_z_gen.py` で生成
 - Kconfig の既定値を、`MROS_Z_MAX_SERVICES` 10、`MROS_Z_MAX_PUBLISHERS` 6 に引き上げた（Parameter が Service 6 つと Publisher 1 つを使う）
 - 未対応: 動的型付け（`allow_undeclared_parameters`）、`use_sim_time` などの予約パラメータ、`/parameter_events` の購読
 

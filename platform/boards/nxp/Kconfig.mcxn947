@@ -1,5 +1,3 @@
-# NXP のボードの差分（共通の値は ../../Kconfig.defaults）
-
 if SOC_MCXN947_CPU0
 
 # FRDM-MCXN947（frdm_mcxn947/mcxn947/cpu0）。ビルドだけ確認した（実機では未確認）。

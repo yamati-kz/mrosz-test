@@ -1,0 +1,4 @@
+# NXP のボードの差分（共通の値は ../../../Kconfig.defaults）
+
+# 型番ごとの差分は、Kconfig.<系列> に分ける
+rsource "Kconfig.mcxn947"
