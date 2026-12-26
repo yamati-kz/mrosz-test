@@ -13,7 +13,7 @@
  *   __wrap__z_interest_peer_disconnected        切れた相手の情報が残る（peer モード）
  *
  * zenoh-pico の内部の関数と構造体を使うので、zenoh-pico の版を上げるときは、それぞれの問題が直ったか、
- * 呼び出し方が変わっていないかを確かめる。本家向けの PR 案は patches/zenoh-pico-1.10.2/ にある。
+ * 呼び出し方が変わっていないかを確かめる。本家向けの PR 案は Issue #83 にある。
  */
 #include <stdbool.h>
 #include <stddef.h>
