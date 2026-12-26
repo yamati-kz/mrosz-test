@@ -5,7 +5,7 @@
 Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。rclcpp 互換の API でマイコンのアプリを書き、ROS 2（rmw_zenoh）のノードと Zenoh で通信する。
 
 > 状態（2026-12-26 時点）
-> - **NUCLEO-H743ZI2**、**ESP32-S3-DevKitC-1（Wi-Fi）**: 主な機能を実機で確認した（[実装と確認の状況](docs/status.md)）
+> - **NUCLEO-H743ZI2**、**ESP32-S3-DevKitC-1（Wi-Fi）**: 主な機能を実機で確認した（[実装と確認の状況](docs/status.md)。既知の問題もここに書く）
 > - **NXP FRDM-MCXN947**、**Renesas EK-RA8M1**: ビルドだけ確認
 > - 2026-12-26 の構成変更（時計の補正の削除、ディレクトリの移動）の後は、実機で未確認
 

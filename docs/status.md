@@ -95,3 +95,4 @@ ESP32-S3 では、`mturtle_teleop_joy`（作りかけ）を除くすべてのサ
 | 12/16 | Parameter、QoS、`MultiThreadedExecutor`、`wstring` |
 | 12/17〜12/19 | ESP32-S3 + Wi-Fi、ルータなしの接続（peer）、scouting で相手を探す（#12） |
 | 12/19〜12/21 | FLASH と RAM の削減（#65、#67）、scouting に返事をする（#66）、zenoh-pico への修正（#68、#69） |
+| 12/22〜12/26 | 送信の不具合の原因を特定して修正、zenoh-pico を変更しない形へ移行、NXP と Renesas のビルド確認、ディレクトリ構成の整理（`interfaces/`、`platform/boards/`） |

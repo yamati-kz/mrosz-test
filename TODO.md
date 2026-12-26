@@ -1,6 +1,6 @@
 # 今後の課題
 
-mros-z に残っている課題の一覧（2026-12-24 時点）。README、NOTES.md、Issue に分かれていたものを、ここに集めた。
+mros-z に残っている課題の一覧（2026-12-26 時点）。README、NOTES.md、Issue に分かれていたものを、ここに集めた。
 
 - 詳しい内容は、リンク先（Issue、README、NOTES.md）を正とする。ここには要点と、終わったと言える条件だけを書く
 - 終わった課題は、結果を README か NOTES.md に書いてから、この一覧から消す
@@ -18,6 +18,7 @@ mros-z に残っている課題の一覧（2026-12-24 時点）。README、NOTES
 
 | 対象 | まだ確認していないこと |
 |---|---|
+| 2026-12-26 の構成変更（時計の補正の削除、ディレクトリの移動）の後の版 | H743 の `pub_string` と `sub_string`、`ros2_talker` の周期（補正がないので約 2.013 Hz の見込み）、ESP32-S3 の `pub_string` |
 | Parameter（#26） | `set` の長時間のくり返し。数回 `set` したあと、時間をおいてからの `set`。`my_parameter` 以外の `set` と `ros2 param dump` のくり返し。範囲外の `set`（どれも 1.10.2 で） |
 | 長時間の動作 | メモリ（ヒープ、スタック）の使用量の推移。ルータの再起動をはさむ長時間の動作（1.10.2 では、購読 2 時間とサービス 1 時間まで確認済み） |
 | Action Client | 何分もかかる Goal（確認は約 14 秒まで）。結果待ちの時間切れを既定の 10 秒にした場合の失敗（#29） |
@@ -43,7 +44,7 @@ mros-z に残っている課題の一覧（2026-12-24 時点）。README、NOTES
 
 ## 4. 移植と最適化
 
-- ESP32、Raspberry Pi Pico などの他のボードへの対応（確認済みは NUCLEO-H743ZI2 と、ESP32-S3-DevKitC-1）。mros2-esp32 の `m5stack_sample` も、このときに扱う
+- ESP32、Raspberry Pi Pico などの他のボードへの対応（実機で確認済みは NUCLEO-H743ZI2 と ESP32-S3-DevKitC-1。NXP FRDM-MCXN947 と Renesas EK-RA8M1 はビルドだけ）。mros2-esp32 の `m5stack_sample` も、このときに扱う
 - ROM / RAM の使用量の削減の続き（libc のヒープ 64 KB の調整を含む）。2026-12-20 に、Service の共通部分のまとめ、CDR の読み書きの共通化、client で zenoh-pico の peer を外すことで、FLASH を 27 サンプルすべてで減らした（H743 で 3.1〜3.4 KB、`parameter_cpp` は 8.0 KB）。続けて、使う機能だけをリンクするようにし（#67）、H743 で FLASH を 49〜60 KB、RAM を約 14 KB 減らした（docs/footprint.md）
 
 ## 5. 方針を決める必要があるもの
