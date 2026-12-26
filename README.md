@@ -103,7 +103,7 @@ ESP32-S3 では、`mturtle_teleop_joy`（作りかけ）を除くすべてのサ
 | 送信が続くと、TCP の送信が途中で切れ、以後の送信がすべて失敗し続ける（`zenoh err -100`）。ESP32-S3（Wi-Fi）の起動直後にまれに、H743 では約 4 KB の publish で起きた | mROS Z の側で直した（下の「ビルド手順」）。ESP32-S3 の `action_client_fibonacci` は 30 回中 30 回成功（修正前は 28 回中 3 回失敗）。原因は [docs/esp32s3.md](docs/esp32s3.md) |
 | ESP32-S3（Wi-Fi）が 30 秒切れると、つなぎ直したあとに送受信が止まることがある | mROS Z の側で直した（下の「ビルド手順」）。復帰には、切れてから最大で約 60 秒かかる。[docs/esp32s3.md](docs/esp32s3.md) |
 | Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | zenoh-pico 1.10.2 に移行してからは、`set` 160 回で再現していない。原因は未特定 |
-| NUCLEO-H743ZI2 の時計が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | 水晶（LSE）で 10 秒ごとに測って、タイマの周期を補正するようにした（500 ms 周期が 2.013 Hz → 2.000 Hz）。原因は ST-LINK が出す 8 MHz のずれで、CPU の周波数は約 0.7% 速いまま。[docs/clock.md](docs/clock.md) |
+| NUCLEO-H743ZI2 の時計が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | ST-LINK が出す 8 MHz のずれが原因。mROS Z では補正しない。対処は [docs/clock.md](docs/clock.md) |
 | peer のボードで、切れた相手の情報が残る（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)） | mROS Z の側で直した（下の「ビルド手順」） |
 
 ほかの課題（未確認の項目、未対応の機能）は [TODO.md](TODO.md) にある。
@@ -331,7 +331,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | [docs/footprint.md](docs/footprint.md) | 使う機能だけをリンクする設定（`CONFIG_MROS_Z_PUBLISHER` など）、ソースの分け方、サンプルごとのサイズ |
 | [docs/network.md](docs/network.md) | IP アドレスの決め方（DHCP、ルータ側で固定、ボード側で固定） |
 | [docs/boards.md](docs/boards.md) | ボードごとの設定の分け方、対応するボード、ボードの追加のしかた |
-| [docs/clock.md](docs/clock.md) | NUCLEO-H743ZI2 のタイマの補正（#20） |
+| [docs/clock.md](docs/clock.md) | NUCLEO-H743ZI2 の時計のずれと対処（#20） |
 | [docs/esp32s3.md](docs/esp32s3.md) | ESP32-S3 + Wi-Fi のサンプル（`esp32s3_wifi_sample`） |
 | [docs/initial-checks.md](docs/initial-checks.md) | 初期（2026-12 初旬）の確認結果と、当時の残作業 |
 
