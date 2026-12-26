@@ -24,7 +24,7 @@
 
 | メーカ | ボード（`-b`） | ネットワーク | 差分 | 確認 |
 |---|---|---|---|---|
-| ST | `nucleo_h743zi` | Ethernet | なし（共通の値のまま） | 実機、CI（全サンプル） |
+| ST | `nucleo_h743zi` | Ethernet | なし（共通の値のまま） | 実機、CI（`pub_image` を除くサンプル） |
 | Espressif | `esp32s3_devkitc/esp32s3/procpu` | Wi-Fi | `boards/espressif/Kconfig` | 実機、CI（代表のサンプル。Wi-Fi の blob なし）。[esp32s3.md](esp32s3.md) |
 | NXP | `frdm_mcxn947/mcxn947/cpu0` | Ethernet | `boards/nxp/Kconfig` | **ビルドだけ**（CI は代表のサンプル） |
 | Renesas | `ek_ra8m1` | Ethernet | なし（共通の値のまま） | **ビルドだけ**（CI は代表のサンプル） |
@@ -40,7 +40,18 @@
 
 ほかのサンプルは、H743 で、最終的な設定値（`.config`）が分ける前と同じことだけを確認した。
 
-`tools/hw_test.sh` は書き込みが OpenOCD に固定なので、NUCLEO 以外では使えない。
+### 実機テストの道具（`tools/hw_test.sh`）
+
+`-b` のボードで、書き込みの方法とシリアルポートの既定値が決まる。`tools/hw_sweep.sh` にも同じ `-b` と `-p` を渡せる。
+
+| ボード（`-b`） | 書き込み | シリアルポートの既定 | 確認 |
+|---|---|---|---|
+| `nucleo_*`（省略時は `nucleo_h743zi`） | `west flash -r openocd` | `/dev/ttyACM0` | 実機（H743） |
+| `esp32s3_devkitc/esp32s3/procpu` | `west flash --esp-device <ポート>` | `/dev/serial/by-id` の CP2102N | 実機 |
+| その他（NXP、Renesas など） | `west flash`（west の既定の runner） | なし（`-p` が必須） | **未確認** |
+
+- ESP32-S3 では、ビルドに `~/.config/mros-z/wifi.conf` を自動で足す（場所は環境変数 `WIFI_CONF` で変えられる）
+- その他のボードで `-p` を必須にしているのは、つながっている別のボードのログを読んで、誤って合格にしないため
 
 ## ボードを追加する
 

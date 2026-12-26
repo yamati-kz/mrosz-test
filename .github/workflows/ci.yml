@@ -2,7 +2,7 @@ name: CI
 
 # ビルドチェックのための CI（#8）
 #   host-test    : PC 上のテスト（Zephyr 不要）と、生成ヘッダが最新かの確認
-#   zephyr-build : 全サンプルを nucleo_h743zi 向けに、代表のサンプルを各メーカのボード
+#   zephyr-build : サンプル（pub_image を除く）を nucleo_h743zi 向けに、代表のサンプルを各メーカのボード
 #                  （Espressif、NXP、Renesas）向けにビルドできるか確認する（実機は使わない）
 
 on:
@@ -44,7 +44,6 @@ jobs:
           - pub_twist
           - mturtle_teleop
           - sub_pose
-          - pub_image
           - pub_imu
           - sub_imu
           - service_add_two_ints

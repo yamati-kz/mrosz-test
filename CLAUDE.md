@@ -20,6 +20,7 @@ cd ~/mros-z_ws/mros-z
 export PEER_CMD="ssh orin '. ~/ros2env.sh; <orin 側で動かすコマンド>'"
 export PEER_KILL="ssh orin pkill -f <プロセス名の一部>"
 tools/hw_test.sh <sample> [-e 期待する正規表現] [-t 秒]       # ビルド、書き込み、ログ判定（PASS / FAIL）
+tools/hw_test.sh <sample> -b esp32s3_devkitc/esp32s3/procpu   # ESP32-S3（既定は nucleo_h743zi。hw_sweep.sh も同じ -b）
 tools/hw_sweep.sh <sample> -a '-DCONFIG_XXX={}' -v "A B C"    # 条件を変えて繰り返し、表にする
 tools/hw_sweep.sh <sample> -a '-DEXTRA_CXXFLAGS=-DX={}' -B "LO HI" -r 50   # 成功と失敗の境目を二分探索
 ```
@@ -27,7 +28,8 @@ tools/hw_sweep.sh <sample> -a '-DEXTRA_CXXFLAGS=-DX={}' -B "LO HI" -r 50   # 成
 - 判定は**書き込み後のログだけ**で行う（ビルド中は前のファームが動いている）。ログは `/tmp/hw_test_*.log`。
 - 終了コードは、0=PASS、1=FAIL、2=ビルド・書き込み・準備の失敗。
 - サンプルの orin 側の相手役は、`workspace/<sample>/host/` にある（例: `pub_long_string_sub_crc`）。無いものは `ros2 topic echo` や `ros2 topic pub` で代用する。
-- 書き込みは `west flash -r openocd`。ビルドは必ず venv を有効にした状態で行う。`hw_test.sh` は自分の中で有効にするので、プロンプトは変わらない。
+- 書き込みの方法とシリアルポートは、`-b` のボードで決まる（H743 は `west flash -r openocd`、ESP32-S3 は `west flash --esp-device`。表は `docs/boards.md`）。NXP と Renesas は `-p` が必須で、実機では未確認。
+- ビルドは必ず venv を有効にした状態で行う。`hw_test.sh` は自分の中で有効にするので、プロンプトは変わらない。
 - `west` を手で実行するときは、先に `source ~/zephyrproject/.venv/bin/activate` を実行し、`~/mros-z_ws` で行う（プロンプトの先頭に `(.venv)` が付けば有効）。コマンドごとに別のシェルで動く場合は、1 つのコマンドの中で `source ... && west ...` とつなぐ。
 
 ## 修正と再試験のループ

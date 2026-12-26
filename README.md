@@ -40,7 +40,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。rclcpp 互
 | 公式サンプル | ROS 2 公式の talker、listener、Action Server 2 種を、無修正でビルド | [rclcpp-compat](docs/rclcpp-compat.md) |
 | 接続 | 下の「つなぎ方」 | [connection](docs/connection.md) |
 | 軽量化 | 使う機能を `CONFIG_MROS_Z_*` で選ぶ。下の「サイズ」 | [footprint](docs/footprint.md) |
-| CI | ホストテストと、全サンプルのビルド | [CI](#ci8) |
+| CI | ホストテストと、サンプルのビルド（`pub_image` を除く） | [CI](#ci8) |
 
 ### つなぎ方
 
@@ -211,7 +211,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` のサンプル 27 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けに、代表のサンプルを ESP32-S3（Wi-Fi の blob なし、コンパイルの確認だけ）、NXP FRDM-MCXN947、Renesas EK-RA8M1 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` のサンプル 26 本（`pub_image` を除く）と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けに、代表のサンプルを ESP32-S3（Wi-Fi の blob なし、コンパイルの確認だけ）、NXP FRDM-MCXN947、Renesas EK-RA8M1 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する

@@ -4,18 +4,19 @@
 #   - 二分探索（bisect）: 成功する値 LO と失敗する値 HI の間で、境目を探す
 #
 # 使い方:
-#   tools/hw_sweep.sh <sample> -a 'ARGS' -v "V1 V2 V3" [-t SEC] [-e REGEX] [-d DIR]
-#   tools/hw_sweep.sh <sample> -a 'ARGS' -B "LO HI"    [-r 刻み] [-t SEC] [-e REGEX] [-d DIR]
+#   tools/hw_sweep.sh <sample> -a 'ARGS' -v "V1 V2 V3" [-t SEC] [-e REGEX] [-d DIR] [-b BOARD] [-p PORT]
+#   tools/hw_sweep.sh <sample> -a 'ARGS' -B "LO HI"    [-r 刻み] [-t SEC] [-e REGEX] [-d DIR] [-b BOARD] [-p PORT]
 #     -a ARGS  west build の -- 以降に渡す引数。{} が各値に置き換わる
 #              例: '-DEXTRA_CXXFLAGS=-DLONG_TEXT_SIZE={}'  '-DCONFIG_NET_BUF_TX_COUNT={}'
 #     -v       試す値（空白区切り）
 #     -B       二分探索の範囲。LO は成功、HI は失敗のはずの値（途中で成功・失敗が1回だけ入れ替わる前提）
 #     -r       二分探索を止める刻み（既定 50）
 #     -d DIR   ログと summary.txt の保存先（既定 /tmp/hw_sweep_<日時>）
+#     -b, -p   ボードとシリアルポート。hw_test.sh にそのまま渡す（既定も hw_test.sh と同じ）
 #   PEER_CMD / PEER_KILL / WS / VENV などの環境変数は、hw_test.sh にそのまま渡す。
 set -u
 
-SAMPLE="" ARGS="" VALUES="" RANGE="" RES=50 TIMEOUT=30 EXPECT="" DIR=""
+SAMPLE="" ARGS="" VALUES="" RANGE="" RES=50 TIMEOUT=30 EXPECT="" DIR="" PASS_ARGS=()
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-a) ARGS="$2"; shift 2 ;;
@@ -25,7 +26,8 @@ while [ $# -gt 0 ]; do
 	-t) TIMEOUT="$2"; shift 2 ;;
 	-e) EXPECT="$2"; shift 2 ;;
 	-d) DIR="$2"; shift 2 ;;
-	-h | --help) sed -n 2,17p "$0"; exit 0 ;;
+	-b | -p) PASS_ARGS+=("$1" "$2"); shift 2 ;;
+	-h | --help) sed -n '2,/^set -u/{/^#/p}' "$0"; exit 0 ;;
 	-*) echo "不明なオプション: $1" >&2; exit 2 ;;
 	*) SAMPLE="$1"; shift ;;
 	esac
@@ -45,7 +47,7 @@ run_one() {
 	local extra="${ARGS//\{\}/$v}"
 	local e=()
 	[ -n "$EXPECT" ] && e=(-e "$EXPECT")
-	out=$(EXTRA_CMAKE="$extra" "$HERE/hw_test.sh" "$SAMPLE" -t "$TIMEOUT" "${e[@]}" 2>&1)
+	out=$(EXTRA_CMAKE="$extra" "$HERE/hw_test.sh" "$SAMPLE" -t "$TIMEOUT" "${PASS_ARGS[@]}" "${e[@]}" 2>&1)
 	rc=$?
 	echo "$out" >"$DIR/run_$v.out"
 	after=$(echo "$out" | grep -ao 'after=[^ ]*' | tail -1 | cut -d= -f2)
