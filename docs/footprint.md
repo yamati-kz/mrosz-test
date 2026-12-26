@@ -17,14 +17,14 @@ mROS Z は、アプリが使う機能の分だけ、mros-z と zenoh-pico のコ
 
 - 既定はすべて y なので、今までのアプリは、設定を変えずにそのままビルドできる。使わない機能を n にすると小さくなる
 - サンプルの prj.conf は、4 つの設定を明示して、使う機能だけを y にしている。例: `pub_string` は `PUBLISHER` だけ y
-- zenoh-pico の機能（`CONFIG_ZENOH_PICO_QUERY` など）は、prj.conf に書かない。mros-z の Kconfig が、上の表のとおりに select する。prj.conf には `CONFIG_ZENOH_PICO=y` だけを書く
+- zenoh-pico の機能（`CONFIG_ZENOH_PICO_QUERY` など）は、prj.conf に書かない。mros-z の Kconfig が、上の表のとおりに select する。`CONFIG_ZENOH_PICO=y` 自体も、サンプルでは `CONFIG_MROS_Z_APP=y` で入る（[boards.md](boards.md)）
 - 無効にした機能を rclcpp 互換の API で使うと、「`CONFIG_MROS_Z_SERVICE=y` が必要です」のように、要る設定を書いたコンパイルのエラーになる（`include/mros_z/features.hpp`）。C の API（`mros_z.h`）では、リンクのエラー（undefined reference）になる
 - `CONFIG_MROS_Z_SERVICE=n` でもパラメータの API は使える。ただし、Parameter Services を作らないので、ROS 2（`ros2 param`）からは見えない。`CONFIG_MROS_Z_PUBLISHER=n` のときは `/parameter_events` を publish しない
 - locator を空にしないなら、`CONFIG_MROS_Z_SCOUTING` は n のまま（既定）。`mros_z_init()` に空の locator を渡すと、`-EINVAL` で失敗する
 
 ### サンプルのネットワークの設定
 
-サンプルの prj.conf では、IPv6 と DNS のリゾルバを使わない（H743 の `pub_string` で、IPv6 が FLASH 約 26 KB、DNS が約 11 KB）。
+サンプルの共通の設定（`Kconfig.defaults`）では、IPv6 と DNS のリゾルバを使わない（H743 の `pub_string` で、IPv6 が FLASH 約 26 KB、DNS が約 11 KB）。
 
 - `CONFIG_NET_IPV6=n`: ルータは IPv4 のアドレスで指定する。IPv6 を使うときは y にする
 - `CONFIG_DNS_RESOLVER` は書かない（既定は n）。locator を `tcp/192.168.0.11:7447` のように IP アドレスで書けば要らない（実機で確認）。`tcp/orin.local:7447` のようにホスト名を使うときは、`CONFIG_DNS_RESOLVER=y` を足す

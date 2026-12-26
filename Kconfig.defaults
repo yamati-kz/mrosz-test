@@ -1,0 +1,162 @@
+# mros-z を使うアプリの、全ボード共通の既定値（CONFIG_MROS_Z_APP=y のとき）。
+#
+# 値が決まる順（下ほど強い）:
+#   1. このファイル                  全ボード共通
+#   2. boards/<メーカ>/Kconfig       ボードやマイコンごとの差分
+#   3. サンプルの prj.conf           使う機能と、そのサンプルだけの値
+#   4. サンプルの boards/*.conf      そのサンプルを、そのボードで動かすときだけの値
+#   5. ビルドのときの指定（-DCONFIG_...、EXTRA_CONF_FILE）
+#
+# 注意: Zephyr の SoC やボードの定義（Kconfig.defconfig）に既定値がある設定は、そちらが優先される
+# （例: ESP32-S3 の MAIN_STACK_SIZE）。そのような設定は、ここではなく prj.conf に書く。
+
+config MROS_Z_APP
+	bool "Use the mROS Z defaults for the network, POSIX, heap and C++ options"
+	help
+	  Enable mROS Z and give the Zephyr options that it needs (network,
+	  POSIX, zenoh-pico, C++17, buffer and heap sizes) default values that
+	  suit the board. The values can still be changed in prj.conf.
+	  The differences between boards are in boards/<vendor>/Kconfig.
+
+if MROS_Z_APP
+
+# 最初に見つかった既定値が使われるので、ボードごとの差分を、共通の値より先に読む
+rsource "boards/*/Kconfig"
+
+# --- mros-z と zenoh-pico（使う機能は、mros-z の Kconfig が select する）---
+
+configdefault MROS_Z
+	default y
+
+configdefault ZENOH_PICO
+	default y
+
+# --- ネットワーク ---
+
+configdefault NETWORKING
+	default y
+
+configdefault NET_L2_ETHERNET
+	default y
+
+configdefault NET_IPV4
+	default y
+
+configdefault NET_ARP
+	default y
+
+configdefault NET_TCP
+	default y
+
+configdefault NET_UDP
+	default y
+
+configdefault NET_SOCKETS
+	default y
+
+configdefault NET_DHCPV4
+	default y
+
+configdefault NET_DHCPV4_OPTION_CALLBACKS
+	default y
+
+configdefault NET_MGMT
+	default y
+
+configdefault NET_MGMT_EVENT
+	default y
+
+configdefault NET_LOG
+	default y
+
+configdefault LOG
+	default y
+
+# IPv6 は使わない（ルータは IPv4 のアドレスで指定する）。使うときは prj.conf で y にする（H743 で FLASH が約 26 KB 増える）
+configdefault NET_IPV6
+	default n
+
+# locator は IP アドレスで書く。ホスト名を使うときは、prj.conf に CONFIG_DNS_RESOLVER=y を足す（H743 で FLASH が約 11 KB 増える）
+
+# --- 乱数（zenoh のセッション ID 用）。ハードウェア乱数（RNG）のあるマイコンを前提にする ---
+
+configdefault ENTROPY_GENERATOR
+	default y
+
+# --- POSIX（zenoh-pico の Zephyr 向けの実装が使う）---
+
+configdefault POSIX_API
+	default y
+
+configdefault POSIX_THREADS
+	default y
+
+configdefault POSIX_THREADS_EXT
+	default y
+
+configdefault POSIX_TIMERS
+	default y
+
+configdefault POSIX_NETWORKING
+	default y
+
+configdefault POSIX_THREAD_THREADS_MAX
+	default 4
+
+configdefault MAX_PTHREAD_MUTEX_COUNT
+	default 32
+
+configdefault MAX_PTHREAD_COND_COUNT
+	default 8
+
+configdefault POSIX_THREAD_KEYS_MAX
+	default 8
+
+# --- スタック、ヒープ、ネットワークのバッファ（RAM の少ないボードは、boards/ で減らす）---
+# メインスレッドのスタック（CONFIG_MAIN_STACK_SIZE）は、サンプルの prj.conf に書く
+
+configdefault SYSTEM_WORKQUEUE_STACK_SIZE
+	default 4096
+
+configdefault HEAP_MEM_POOL_SIZE
+	default 150000
+
+configdefault COMMON_LIBC_MALLOC_ARENA_SIZE
+	default 65536
+
+configdefault NET_PKT_RX_COUNT
+	default 16
+
+configdefault NET_PKT_TX_COUNT
+	default 16
+
+configdefault NET_BUF_RX_COUNT
+	default 80
+
+# 約 4 KB の String でも 80 で足りる（pub_long_string_sub_crc、実機確認。src/mros_z_zenoh_hooks.c の送信の対応が前提）
+configdefault NET_BUF_TX_COUNT
+	default 80
+
+configdefault NET_CONTEXT_NET_PKT_POOL
+	default y
+
+configdefault NET_MAX_CONTEXTS
+	default 10
+
+# --- C++17 ---
+
+configdefault CPP
+	default y
+
+configdefault REQUIRES_FULL_LIBCPP
+	default y
+
+choice STD_CPP
+	default STD_CPP17
+endchoice
+
+choice LIBCPP_IMPLEMENTATION
+	default GLIBCXX_LIBCPP
+endchoice
+
+endif # MROS_Z_APP

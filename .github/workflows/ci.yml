@@ -2,8 +2,8 @@ name: CI
 
 # ビルドチェックのための CI（#8）
 #   host-test    : PC 上のテスト（Zephyr 不要）と、生成ヘッダが最新かの確認
-#   zephyr-build : 全サンプルを nucleo_h743zi 向け（esp32s3_wifi_sample だけは ESP32-S3 向け）に
-#                  ビルドできるか確認する（実機は使わない）
+#   zephyr-build : 全サンプルを nucleo_h743zi 向けに、代表のサンプルを各メーカのボード
+#                  （Espressif、NXP、Renesas）向けにビルドできるか確認する（実機は使わない）
 
 on:
   push:
@@ -59,6 +59,9 @@ jobs:
           - ros2_listener
           - ros2_action_server
           - ros2_action_server_not_composable
+        # 全サンプルをビルドするのは、このボードだけ。ほかのボードは include に書く
+        # （ここに board があるので、include の board 違いの行は、別のジョブになる）
+        board: [nucleo_h743zi]
         include:
           # C の API（mros_z.h）のビルド確認
           - sample: c_api
@@ -82,6 +85,30 @@ jobs:
             toolchain: xtensa-espressif_esp32s3_zephyr-elf
             # EXTRA_CONF_FILE の相対パスは、サンプルのディレクトリが基準
             args: -DEXTRA_CONF_FILE=wifi.conf.example -DCONFIG_BUILD_ONLY_NO_BLOBS=y
+          # 各メーカの代表のボード。Topic の送信と受信、Service の 3 つで、boards/<メーカ>/Kconfig を確かめる
+          # Espressif（ESP32-S3、Wi-Fi）。受信は、上の esp32s3_wifi_sample で確認している
+          - sample: pub_string
+            board: esp32s3_devkitc/esp32s3/procpu
+            toolchain: xtensa-espressif_esp32s3_zephyr-elf
+            args: -DEXTRA_CONF_FILE=../esp32s3_wifi_sample/wifi.conf.example -DCONFIG_BUILD_ONLY_NO_BLOBS=y
+          - sample: service_add_two_ints
+            board: esp32s3_devkitc/esp32s3/procpu
+            toolchain: xtensa-espressif_esp32s3_zephyr-elf
+            args: -DEXTRA_CONF_FILE=../esp32s3_wifi_sample/wifi.conf.example -DCONFIG_BUILD_ONLY_NO_BLOBS=y
+          # NXP（FRDM-MCXN947、Ethernet）
+          - sample: pub_string
+            board: frdm_mcxn947/mcxn947/cpu0
+          - sample: sub_string
+            board: frdm_mcxn947/mcxn947/cpu0
+          - sample: service_add_two_ints
+            board: frdm_mcxn947/mcxn947/cpu0
+          # Renesas（EK-RA8M1、Ethernet）
+          - sample: pub_string
+            board: ek_ra8m1
+          - sample: sub_string
+            board: ek_ra8m1
+          - sample: service_add_two_ints
+            board: ek_ra8m1
     steps:
       # west.yml の self.path が mros-z なので、この名前のディレクトリへ取得する
       - name: Checkout mros-z

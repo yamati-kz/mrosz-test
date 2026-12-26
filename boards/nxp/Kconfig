@@ -1,0 +1,19 @@
+# NXP のボードの差分（共通の値は ../../Kconfig.defaults）
+
+if SOC_MCXN947_CPU0
+
+# FRDM-MCXN947（frdm_mcxn947/mcxn947/cpu0）。ビルドだけ確認した（実機では未確認）。
+# RAM が 320 KB で、共通の値では 9 割を超えるので、ESP32-S3 と同じ値に減らした
+configdefault HEAP_MEM_POOL_SIZE
+	default 120000
+
+configdefault COMMON_LIBC_MALLOC_ARENA_SIZE
+	default 32768
+
+configdefault NET_BUF_RX_COUNT
+	default 40
+
+configdefault NET_BUF_TX_COUNT
+	default 40
+
+endif # SOC_MCXN947_CPU0

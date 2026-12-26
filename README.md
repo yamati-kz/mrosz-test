@@ -126,6 +126,8 @@ ESP32-S3 では、`mturtle_teleop_joy`（作りかけ）を除くすべてのサ
 mros-z/
 ├── CMakeLists.txt       # Zephyr モジュールのビルド定義
 ├── Kconfig              # CONFIG_MROS_Z, CONFIG_MROS_Z_LOCATOR など
+├── Kconfig.defaults     # サンプルが使う、全ボード共通の既定値（CONFIG_MROS_Z_APP）
+├── boards/              # ボードごとの設定の差分（メーカ別。docs/boards.md）
 ├── west.yml             # Zephyr と zenoh-pico を外から参照（含めない）
 ├── zephyr/              # Zephyr モジュールとしての定義（module.yml）
 ├── platform/            # 環境に依存する処理（ネットワーク接続。wifi/ は Wi-Fi への接続、stm32/ はタイマの補正）
@@ -185,6 +187,10 @@ zenoh-pico は、本家の 1.10.2 を変更せずに使う。1.10.2 の次の問
 git -C modules/lib/zenoh-pico checkout -- .
 ```
 
+### ボードごとの設定
+
+サンプルの `prj.conf` には使う機能だけを書き、`CONFIG_MROS_Z_APP=y` で、ネットワークやヒープなどの既定値を入れる。共通の値は `Kconfig.defaults`、ボードごとの差分は `boards/<メーカ>/Kconfig` にあり、`-b` で選んだボードに合わせて自動で決まる。ボードの追加のしかたは [docs/boards.md](docs/boards.md)。
+
 ### 使う機能を選ぶ
 
 アプリの `prj.conf` で、使わない機能を n にすると小さくなる（既定はどれも y）。例は publish だけのアプリ（`pub_string` と同じ）。
@@ -205,7 +211,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` のサンプル 27 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けに、`esp32s3_wifi_sample` を ESP32-S3 向け（Wi-Fi の blob なし、コンパイルの確認だけ）にビルド（Zephyr 4.4.0 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` のサンプル 27 本と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けに、代表のサンプルを ESP32-S3（Wi-Fi の blob なし、コンパイルの確認だけ）、NXP FRDM-MCXN947、Renesas EK-RA8M1 向けにビルド（Zephyr 4.4.0 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -324,6 +330,7 @@ ros2 topic pub /chatter std_msgs/msg/String "{data: 'hello from orin'}"
 | [docs/samples.md](docs/samples.md) | `echoback_string`、`echoreply_string`、`mturtle_teleop` の確認手順 |
 | [docs/footprint.md](docs/footprint.md) | 使う機能だけをリンクする設定（`CONFIG_MROS_Z_PUBLISHER` など）、ソースの分け方、サンプルごとのサイズ |
 | [docs/network.md](docs/network.md) | IP アドレスの決め方（DHCP、ルータ側で固定、ボード側で固定） |
+| [docs/boards.md](docs/boards.md) | ボードごとの設定の分け方、対応するボード、ボードの追加のしかた |
 | [docs/clock.md](docs/clock.md) | NUCLEO-H743ZI2 のタイマの補正（#20） |
 | [docs/esp32s3.md](docs/esp32s3.md) | ESP32-S3 + Wi-Fi のサンプル（`esp32s3_wifi_sample`） |
 | [docs/initial-checks.md](docs/initial-checks.md) | 初期（2026-12 初旬）の確認結果と、当時の残作業 |
