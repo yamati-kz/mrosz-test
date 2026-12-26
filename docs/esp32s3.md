@@ -38,7 +38,7 @@ picocom -q -b 115200 /dev/ttyUSB0
 ```
 
 - 「UART」側の USB 端子を使う。`/dev/ttyUSB0` は例で、実際の名前は `ls /dev/serial/by-id` で調べる。ほかのボードもつながっているときは、必ず `--esp-device` を付ける
-- `tools/hw_test.sh` は、ESP32-S3 には対応していない（書き込みが OpenOCD に固定）
+- ビルド、書き込み、ログの判定は、`tools/hw_test.sh <サンプル> -b esp32s3_devkitc/esp32s3/procpu` でまとめて実行できる。ポートは CP2102N を自動で探し、`wifi.conf` も自動で足す（[boards.md](boards.md)）。起動時のログに出る SSID は、画面と `.after` のログでは伏せる。元のログ（`/tmp/hw_test_*.log`）には残る
 - 受信できれば、`I heard: 'Hello mros-z (C++): N'` が出る
 
 ### 実機確認の結果（2026-12-17）
