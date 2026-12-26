@@ -24,7 +24,7 @@
 
 | メーカ | ボード（`-b`） | ネットワーク | 差分 | 確認 |
 |---|---|---|---|---|
-| ST | `nucleo_h743zi` | Ethernet | なし（共通の値のまま） | 実機、CI（全サンプル） |
+| ST | `nucleo_h743zi` | Ethernet | なし（共通の値のまま） | 実機、CI（`pub_image` を除くサンプル） |
 | Espressif | `esp32s3_devkitc/esp32s3/procpu` | Wi-Fi | `boards/espressif/Kconfig` | 実機、CI（代表のサンプル。Wi-Fi の blob なし）。[esp32s3.md](esp32s3.md) |
 | NXP | `frdm_mcxn947/mcxn947/cpu0` | Ethernet | `boards/nxp/Kconfig` | **ビルドだけ**（CI は代表のサンプル） |
 | Renesas | `ek_ra8m1` | Ethernet | なし（共通の値のまま） | **ビルドだけ**（CI は代表のサンプル） |
