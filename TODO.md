@@ -57,6 +57,7 @@ mros-z に残っている課題の一覧（2026-12-24 時点）。README、NOTES
 | zenoh-pico 1.10.2 の listen 側が、切断した相手のトークンを消さない（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)、docs/connection.md の「制限」） | 本家に PR を出すか（未投稿。PR 案 1 は `patches/zenoh-pico-1.10.2/` にある）。mros-z では `src/mros_z_zenoh_hooks.c` で避けている。宣言の記録が残る問題は、本家の main で直っている |
 | zenoh-pico 1.10.2 の、TCP の送信が途中で切れる問題と、つなぎ直しの 2 つの問題（[docs/esp32s3.md](docs/esp32s3.md)） | 本家に修正の PR がすでにある（#1351・#1371、#1347、#1374。どれも未マージ）ので、新しい PR は出さない。マージされた版が出たら、`src/mros_z_zenoh_hooks.c` から外す |
 | zenoh-pico 1.10.2 が、上限を超えた受信を情報レベルのログだけで捨てる（[docs/esp32s3.md](docs/esp32s3.md)） | 本家に PR を出すか（未投稿。PR 案 2 は `patches/zenoh-pico-1.10.2/` にある）。mros-z では `src/mros_z_zenoh_hooks.c` でエラーを表示する。関連: 上限を超えた後も捨て続けることがある問題（[zenoh-pico#1404](https://github.com/eclipse-zenoh/zenoh-pico/issues/1404)、mros-z では未確認） |
+| `pub_image` を CI に戻す（[#81](https://github.com/yamati-kz/mrosz-test/pull/81) で、`ci.yml` と `main` の必須チェックから外した） | 戻す時期と、CI の準備の段階が長引いたときの扱い（ジョブの時間制限、再実行、west と SDK のキャッシュなど）。外したきっかけは、2026-12-26 の CI で `Setup Zephyr` が 17 分以上進まなかったこと。同じ日の `main` の CI では、この段階に約 23 分かかった後、ビルドは成功した（1 分半）。`sub_imu` でも長引いたので、`pub_image` に固有の問題ではないとみられる（原因は未特定）。戻すまでは、`pub_image` がビルドできなくなっても CI では気付けない。戻すときは、`ci.yml` で成功することを確かめてから、必須チェックに足す |
 | zenoh-pico 1.8.0 の fork への修正の提案 | 提案文と patch は `patches/zenoh-pico-1.8.0/` にある（未提出）。提出するか |
 
 ### デッドロックの調査結果（zenoh-pico 1.10.2、2026-12-17）
