@@ -2,9 +2,11 @@
 
 [← README に戻る](../README.md)
 
-実機の結果は、2026-12-26 の構成変更（時計の補正の削除、ディレクトリの移動）より前のものを含む。構成変更の後の版で確認したのは、下の表の 4 項目だけ。
+実機の結果は、2026-12-26 の構成変更（時計の補正の削除、ディレクトリの移動）より前のものを含む。構成変更の後の版で確認したのは、次の節のサンプルだけ（NUCLEO-H743ZI2 で 11 本、ESP32-S3 で 9 本）。
 
-## 構成変更の後の実機確認（2026-12-27、`main` の `6a43165`）
+## 構成変更の後の実機確認（2026-12-27）
+
+### Topic の基本（`main` の `6a43165`）
 
 | ボード | サンプル | 結果 |
 |---|---|---|
@@ -15,6 +17,24 @@
 
 - どちらのボードの `pub_string` も、最初の 1 件（0 番）は届いていない
 - H743 のログには、エラーも警告も出ていない。ESP32-S3 では、影響のない `tid ... is in use!` が 1 行出た（[esp32s3](esp32s3.md)）
+
+### Service、Action、Parameter、Executor、QoS（`main` の `e06d303`）
+
+相手は orin（ROS 2 Jazzy、rmw_zenoh_cpp）。
+
+| サンプル | 確認したこと | NUCLEO-H743ZI2 | ESP32-S3-DevKitC-1 |
+|---|---|---|---|
+| `service_add_two_ints` | 100 回の呼び出し（負の数、64 ビットの大きな数を含む） | 100 回とも正しい。応答は平均 1.2 ms、最大 2.4 ms | 100 回とも正しい。応答は平均 10.3 ms、最大 87 ms |
+| `client_add_two_ints` | orin の `add_two_ints_server` を 1 秒ごとに呼び出す | 32 回とも成功（下の注） | 49 回とも成功 |
+| `action_fibonacci` | order 5 と 10 の完了、feedback の数と値、order 47 の拒否、途中の Cancel | すべて合格 | すべて合格 |
+| `action_client_fibonacci` | orin の `action_server_member_functions` に、完了と Cancel を交互に送る | 4 回とも成功 | 4 回とも成功 |
+| `parameter_cpp` | list、get、describe、4 つの型の `set`、範囲外と型違いの拒否、`set` と読み返しを 100 回 | すべて合格 | すべて合格 |
+| `executor` | 1 秒ごとの `/chatter` を約 35 秒受信、`/reply` を 60 件送信 | 欠落 0、60 件とも受信 | 欠落 0、60 件とも受信 |
+| `multi_threaded_executor` | `host/check_executor.py` で約 40 秒 | 欠落 0、受信間隔は最大 101 ms、`/work` は 2 つ同時に動作 | 欠落 0、受信間隔は最大 121 ms、`/work` は 2 つ同時に動作 |
+| `qos` | `host/check_qos.py` と、ボードが受けた `/config` | すべて合格 | すべて合格 |
+
+- 注: H743 の `client_add_two_ints` は、最初の試験で、最初の 2 回の呼び出しが失敗した（その後の 48 回は成功）。このとき本物の Server はまだ起動しておらず、直前まで ESP32-S3 で動いていた同じ名前の Server がルータに残っていたとみられる（[#49](https://github.com/yamati-kz/mrosz-test/issues/49)）。残っていない状態でやり直すと、Server の起動を待ってから、32 回とも成功した
+- `service_add_two_ints` と `parameter_cpp` では、短い間に続けて呼んだため、ボードのログの一部が捨てられた（`messages dropped`）。合否は orin 側の結果で判定した
 
 ## できていること
 
