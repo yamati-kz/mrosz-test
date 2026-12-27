@@ -2,9 +2,11 @@
 
 [← README に戻る](../README.md)
 
-実機の結果は、2026-12-26 の構成変更（時計の補正の削除、ディレクトリの移動）より前のものを含む。構成変更の後の版で確認したのは、下の表の 4 項目だけ。
+実機の結果は、2026-12-26 の構成変更（時計の補正の削除、ディレクトリの移動）より前のものを含む。構成変更の後の版では、すべてのサンプル（NUCLEO-H743ZI2 で 27 本、ESP32-S3 で 28 本）が、実機でそれぞれ一度は通った（次の節）。長時間の動作、切断からの復帰、ルータなしの接続は、構成変更の後には確認していない。
 
-## 構成変更の後の実機確認（2026-12-27、`main` の `6a43165`）
+## 構成変更の後の実機確認（2026-12-27）
+
+### Topic の基本（`main` の `6a43165`）
 
 | ボード | サンプル | 結果 |
 |---|---|---|
@@ -15,6 +17,47 @@
 
 - どちらのボードの `pub_string` も、最初の 1 件（0 番）は届いていない
 - H743 のログには、エラーも警告も出ていない。ESP32-S3 では、影響のない `tid ... is in use!` が 1 行出た（[esp32s3](esp32s3.md)）
+
+### Service、Action、Parameter、Executor、QoS（`main` の `e06d303`）
+
+相手は orin（ROS 2 Jazzy、rmw_zenoh_cpp）。
+
+| サンプル | 確認したこと | NUCLEO-H743ZI2 | ESP32-S3-DevKitC-1 |
+|---|---|---|---|
+| `service_add_two_ints` | 100 回の呼び出し（負の数、64 ビットの大きな数を含む） | 100 回とも正しい。応答は平均 1.2 ms、最大 2.4 ms | 100 回とも正しい。応答は平均 10.3 ms、最大 87 ms |
+| `client_add_two_ints` | orin の `add_two_ints_server` を 1 秒ごとに呼び出す | 32 回とも成功（下の注） | 49 回とも成功 |
+| `action_fibonacci` | order 5 と 10 の完了、feedback の数と値、order 47 の拒否、途中の Cancel | すべて合格 | すべて合格 |
+| `action_client_fibonacci` | orin の `action_server_member_functions` に、完了と Cancel を交互に送る | 4 回とも成功 | 4 回とも成功 |
+| `parameter_cpp` | list、get、describe、4 つの型の `set`、範囲外と型違いの拒否、`set` と読み返しを 100 回 | すべて合格 | すべて合格 |
+| `executor` | 1 秒ごとの `/chatter` を約 35 秒受信、`/reply` を 60 件送信 | 欠落 0、60 件とも受信 | 欠落 0、60 件とも受信 |
+| `multi_threaded_executor` | `host/check_executor.py` で約 40 秒 | 欠落 0、受信間隔は最大 101 ms、`/work` は 2 つ同時に動作 | 欠落 0、受信間隔は最大 121 ms、`/work` は 2 つ同時に動作 |
+| `qos` | `host/check_qos.py` と、ボードが受けた `/config` | すべて合格 | すべて合格 |
+
+- 注: H743 の `client_add_two_ints` は、最初の試験で、最初の 2 回の呼び出しが失敗した（その後の 48 回は成功）。このとき本物の Server はまだ起動しておらず、直前まで ESP32-S3 で動いていた同じ名前の Server がルータに残っていたとみられる（[#49](https://github.com/yamati-kz/mrosz-test/issues/49)）。残っていない状態でやり直すと、Server の起動を待ってから、32 回とも成功した
+- `service_add_two_ints` と `parameter_cpp` では、短い間に続けて呼んだため、ボードのログの一部が捨てられた（`messages dropped`）。合否は orin 側の結果で判定した
+
+### 残りのサンプル（`main` の `e06d303`）
+
+どちらのボードでも、すべて合格した（`sub_string`、`ros2_talker`、`esp32s3_wifi_sample` は、ESP32-S3 だけ）。
+
+| サンプル | 確認したこと |
+|---|---|
+| `echoback_string` | orin が折り返した 14 件を、すべてボードが受信 |
+| `echoreply_string` | 40 件（うち 1 件は 500 文字）を送り、同じ内容が 40 件返った |
+| `echoreply_wstring` | `host/check_wstring.py` の 7 件（空文字、日本語、絵文字、200 文字を含む） |
+| `pub_float32`、`pub_twist`、`pub_imu` | 続けて 12 件を受信。抜けがなく、値（`Imu` は 9 要素の配列 3 つも）がすべて一致 |
+| `pub_image` | 続けて 12 件（mono8、32x24、768 バイト）を受信。抜けがなく、属性と全画素が一致 |
+| `pub_long_string_sub_crc` | 4343 バイトの String。CRC の一致は H743 で 20 件、ESP32-S3 で 19 件、不一致 0 |
+| `sub_uint16`、`sub_pose`、`sub_imu` | 30 件、20 件、20 件を送り、ボードの表示がすべて一致（`UInt16` は 0 と 65535 を含む） |
+| `mturtle_teleop` | シリアルから 11 個のキー（うち 1 つは速さの変更）を送り、`Twist` 10 件が一致。`turtlesim` の亀が動いた |
+| `ros2_listener` | 50 件をすべて受信 |
+| `ros2_action_server`、`ros2_action_server_not_composable` | order 8 の完了（feedback 7 回、結果の値も一致）と、途中の Cancel |
+| `cpp_check` | `cpp_check: OK` が 10 回以上出て、`NG` は 0 |
+| `sub_string`、`esp32s3_wifi_sample`（ESP32-S3） | 50 件ずつ、すべて受信 |
+| `ros2_talker`（ESP32-S3） | 40 件を受信、抜けなし。周期は平均 0.500 秒 |
+
+- 1 秒周期の Publisher は、H743 では平均 0.993 秒、ESP32-S3 では 1.000 秒だった。H743 が約 0.7% 速いのは、時計を補正していないため（[clock](clock.md)）
+- `echoreply_*`、`ros2_action_server*` と、ESP32-S3 の `mturtle_teleop` では、ボードのログの一部が捨てられた。残ったログに、異常を示す行はなかった
 
 ## できていること
 

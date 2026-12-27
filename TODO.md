@@ -10,7 +10,7 @@ mros-z に残っている課題の一覧（2026-12-27 時点）。README、NOTES
 
 | 課題 | 今の状態 | 終わったと言える条件 |
 |---|---|---|
-| Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | 1.10.2 では、16 周、`set` 160 回で再現しない。原因は未特定 | 原因が分かる。または、下の「2. 実機での確認」の Parameter の条件でも再現しないことを確かめて、扱いを決める |
+| Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | 1.10.2 では、16 周、`set` 160 回と、4 つの型の `set` 約 100 回の連続（H743 と ESP32-S3 で 1 回ずつ、2026-12-27）で再現しない。原因は未特定 | 原因が分かる。または、下の「2. 実機での確認」の Parameter の条件でも再現しないことを確かめて、扱いを決める |
 
 #26 がまた起きたら、ボードをリセットせずに、[docs/parameter.md](docs/parameter.md) の「落ちた状態を、リセットせずにデバッガから読む」の手順でスタックを読む。
 
@@ -18,7 +18,8 @@ mros-z に残っている課題の一覧（2026-12-27 時点）。README、NOTES
 
 | 対象 | まだ確認していないこと |
 |---|---|
-| Parameter（#26） | `set` の長時間のくり返し。数回 `set` したあと、時間をおいてからの `set`。`my_parameter` 以外の `set` と `ros2 param dump` のくり返し。範囲外の `set`（どれも 1.10.2 で） |
+| NXP FRDM-MCXN947、Renesas EK-RA8M1 | 実機での動作（ビルドだけ確認）。`tools/hw_test.sh` での書き込みも未確認 |
+| Parameter（#26） | `set` の長時間のくり返し。数回 `set` したあと、時間をおいてからの `set`。`ros2 param dump` のくり返し（どれも 1.10.2 で） |
 | 長時間の動作 | メモリ（ヒープ、スタック）の使用量の推移。ルータの再起動をはさむ長時間の動作（1.10.2 では、購読 2 時間とサービス 1 時間まで確認済み） |
 | Action Client | 何分もかかる Goal（確認は約 14 秒まで）。結果待ちの時間切れを既定の 10 秒にした場合の失敗（#29） |
 | 大きなメッセージ | 大きい画像（`Image` の確認は 768 バイトまで。`String` は 4343 バイトまで） |
@@ -58,6 +59,7 @@ mros-z に残っている課題の一覧（2026-12-27 時点）。README、NOTES
 | zenoh-pico 1.10.2 の、TCP の送信が途中で切れる問題と、つなぎ直しの 2 つの問題（[docs/esp32s3.md](docs/esp32s3.md)） | 本家に修正の PR がすでにある（#1351・#1371、#1347、#1374。どれも未マージ）ので、新しい PR は出さない。マージされた版が出たら、`src/mros_z_zenoh_hooks.c` から外す |
 | zenoh-pico 1.10.2 が、上限を超えた受信を情報レベルのログだけで捨てる（[docs/esp32s3.md](docs/esp32s3.md)） | 本家に PR を出すか（未投稿。PR 案 2 は [#83](https://github.com/yamati-kz/mrosz-test/issues/83) にある）。mros-z では `src/mros_z_zenoh_hooks.c` でエラーを表示する。関連: 上限を超えた後も捨て続けることがある問題（[zenoh-pico#1404](https://github.com/eclipse-zenoh/zenoh-pico/issues/1404)、mros-z では未確認） |
 | `pub_image` を CI に戻す（[#81](https://github.com/yamati-kz/mrosz-test/pull/81) で、`ci.yml` と `main` の必須チェックから外した） | 戻す時期と、CI の準備の段階が長引いたときの扱い（ジョブの時間制限、再実行、west と SDK のキャッシュなど）。外したきっかけは、2026-12-26 の CI で `Setup Zephyr` が 17 分以上進まなかったこと。同じ日の `main` の CI では、この段階に約 23 分かかった後、ビルドは成功した（1 分半）。`sub_imu` でも長引いたので、`pub_image` に固有の問題ではないとみられる（原因は未特定）。戻すまでは、`pub_image` がビルドできなくなっても CI では気付けない。戻すときは、`ci.yml` で成功することを確かめてから、必須チェックに足す |
+| NXP と Renesas のビルドを、`main` の必須チェックに入れる | 入れるか。今は CI で 6 件（`pub_string`、`sub_string`、`service_add_two_ints` を 2 ボード）をビルドしているが、必須チェックの 35 件には入っていないので、失敗してもマージできる |
 | zenoh-pico 1.8.0 の fork への修正の提案 | 提案文と patch は [#83](https://github.com/yamati-kz/mrosz-test/issues/83) にある（未提出）。提出するか |
 
 ### デッドロックの調査結果（zenoh-pico 1.10.2、2026-12-17）
