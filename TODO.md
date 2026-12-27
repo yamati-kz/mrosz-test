@@ -18,7 +18,6 @@ mros-z に残っている課題の一覧（2026-12-27 時点）。README、NOTES
 
 | 対象 | まだ確認していないこと |
 |---|---|
-| 2026-12-26 の構成変更（時計の補正の削除、ディレクトリの移動）の後の版 | [docs/status.md](docs/status.md) の「構成変更の後の実機確認」にないサンプル（`Image` や `Imu` などのメッセージ型、大きなメッセージ、`echoback_string` と `echoreply_*`、`mturtle_teleop`、公式サンプルの `ros2_listener` と Action Server 2 種など） |
 | NXP FRDM-MCXN947、Renesas EK-RA8M1 | 実機での動作（ビルドだけ確認）。`tools/hw_test.sh` での書き込みも未確認 |
 | Parameter（#26） | `set` の長時間のくり返し。数回 `set` したあと、時間をおいてからの `set`。`ros2 param dump` のくり返し（どれも 1.10.2 で） |
 | 長時間の動作 | メモリ（ヒープ、スタック）の使用量の推移。ルータの再起動をはさむ長時間の動作（1.10.2 では、購読 2 時間とサービス 1 時間まで確認済み） |
