@@ -133,7 +133,7 @@ ESP32-S3 では、`mturtle_teleop_joy`（作りかけ）を除くすべてのサ
 |---|---|
 | 送信が続くと、TCP の送信が途中で切れ、以後の送信がすべて失敗し続ける（`zenoh err -100`）。ESP32-S3（Wi-Fi）の起動直後にまれに、H743 では約 4 KB の publish で起きた | mROS Z の側で直した（[README](../README.md#ビルド手順)）。ESP32-S3 の `action_client_fibonacci` は 30 回中 30 回成功（修正前は 28 回中 3 回失敗）。原因は [docs/esp32s3.md](esp32s3.md) |
 | ESP32-S3（Wi-Fi）が 30 秒切れると、つなぎ直したあとに送受信が止まることがある | mROS Z の側で直した（[README](../README.md#ビルド手順)）。復帰には、切れてから最大で約 60 秒かかる。[docs/esp32s3.md](esp32s3.md) |
-| Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | zenoh-pico 1.10.2 に移行してからは、`set` 160 回で再現していない。原因は未特定 |
+| Parameter の `set` で、まれに `abort()` する（[#26](https://github.com/yamati-kz/mrosz-test/issues/26)） | zenoh-pico 1.10.2 では、H743 と ESP32-S3 のどちらでも再現しない（起動直後からの `set` 160 回ずつと、約 2 時間の連続運転で `set` 9,000 回以上ずつ）。原因は未特定のまま、2026-12-28 に Issue を閉じた。再発したら開き直す。[docs/parameter.md](parameter.md) |
 | NUCLEO-H743ZI2 の時計が約 1% 速い（[#20](https://github.com/yamati-kz/mrosz-test/issues/20)） | ST-LINK が出す 8 MHz のずれが原因。mROS Z では補正しない。対処は [docs/clock.md](clock.md) |
 | peer のボードで、切れた相手の情報が残る（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)） | mROS Z の側で直した（[README](../README.md#ビルド手順)） |
 
