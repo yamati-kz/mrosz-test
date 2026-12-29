@@ -95,6 +95,28 @@ jobs:
             board: esp32s3_devkitc/esp32s3/procpu
             toolchain: xtensa-espressif_esp32s3_zephyr-elf
             args: -DEXTRA_CONF_FILE=../esp32s3_wifi_sample/wifi.conf.example -DCONFIG_BUILD_ONLY_NO_BLOBS=y
+          # Espressif（初代 ESP32、M5Stack Basic と LAN Module 13.2、Ethernet）。parameter_cpp は、内蔵 RAM の余りが
+          # いちばん少ないので、入りきるかも確かめる。overlay の相対パスは、サンプルのディレクトリが基準
+          - sample: workspace/pub_string
+            dir: .
+            board: esp32_devkitc/esp32/procpu
+            toolchain: xtensa-espressif_esp32_zephyr-elf
+            args: -DEXTRA_DTC_OVERLAY_FILE=../../platform/boards/espressif/m5stack_basic_lan.overlay
+          - sample: workspace/sub_string
+            dir: .
+            board: esp32_devkitc/esp32/procpu
+            toolchain: xtensa-espressif_esp32_zephyr-elf
+            args: -DEXTRA_DTC_OVERLAY_FILE=../../platform/boards/espressif/m5stack_basic_lan.overlay
+          - sample: workspace/service_add_two_ints
+            dir: .
+            board: esp32_devkitc/esp32/procpu
+            toolchain: xtensa-espressif_esp32_zephyr-elf
+            args: -DEXTRA_DTC_OVERLAY_FILE=../../platform/boards/espressif/m5stack_basic_lan.overlay
+          - sample: workspace/parameter_cpp
+            dir: .
+            board: esp32_devkitc/esp32/procpu
+            toolchain: xtensa-espressif_esp32_zephyr-elf
+            args: -DEXTRA_DTC_OVERLAY_FILE=../../platform/boards/espressif/m5stack_basic_lan.overlay
           # NXP（FRDM-MCXN947、Ethernet）
           - sample: workspace/pub_string
             dir: .
