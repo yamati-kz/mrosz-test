@@ -1,0 +1,24 @@
+if SOC_SERIES_ESP32P4
+
+# 対象は ESP32-P4-Function-EV-Board v1.5.2 と M5Stack Unit PoE-P4（どちらもチップ v1.3）。Ethernet のピンが同じなので、
+# どちらも esp32p4_function_ev_board/esp32p4/hpcore を使う。ネットワークは Ethernet だけ（Wi-Fi は使わない）。
+# コンソールは USB Serial/JTAG。
+
+# チップ v1.3 向けの配置では、共通の値だと内蔵 RAM に約 6.5 KB 入りきらないので、ESP32-S3 と同じ値に減らした
+configdefault HEAP_MEM_POOL_SIZE
+	default 120000
+
+configdefault COMMON_LIBC_MALLOC_ARENA_SIZE
+	default 32768
+
+configdefault NET_BUF_RX_COUNT
+	default 40
+
+configdefault NET_BUF_TX_COUNT
+	default 40
+
+# ほかのボードと同時に動かすので、名前を分ける
+configdefault MROS_Z_NODE_NAME
+	default "esp32p4_node"
+
+endif # SOC_SERIES_ESP32P4

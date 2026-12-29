@@ -402,5 +402,5 @@ config NET_MAX_CONN
 	default 8 if MROS_Z_MODE_PEER
 
 # ESP32 の Wi-Fi ドライバは、AP につながると自分で DHCP を始める。固定のアドレスを使うときは止める
-config ESP32_WIFI_STA_AUTO_DHCPV4
+config WIFI_STA_AUTO_DHCPV4
 	default n if MROS_Z_STATIC_IPV4

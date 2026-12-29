@@ -26,6 +26,7 @@
 |---|---|---|---|---|
 | ST | `nucleo_h743zi` | Ethernet | なし（共通の値のまま） | 実機、CI（`pub_image` を除くサンプル） |
 | Espressif | `esp32s3_devkitc/esp32s3/procpu` | Wi-Fi | `platform/boards/espressif/Kconfig.esp32s3` | 実機、CI（代表のサンプル。Wi-Fi の blob なし）。[esp32s3.md](esp32s3.md) |
+| Espressif | `esp32p4_function_ev_board/esp32p4/hpcore` | Ethernet | `platform/boards/espressif/Kconfig.esp32p4` | 実機（ESP32-P4-Function-EV-Board v1.5.2、M5Stack Unit PoE-P4）。`pub_string` と `sub_string` だけ |
 | NXP | `frdm_mcxn947/mcxn947/cpu0` | Ethernet | `platform/boards/nxp/Kconfig.mcxn947` | **ビルドだけ**（CI は代表のサンプル） |
 | Renesas | `ek_ra8m1` | Ethernet | なし（共通の値のまま） | **ビルドだけ**（CI は代表のサンプル） |
 
@@ -39,6 +40,34 @@
 | ESP32-S3 | `pub_string` → H743 の `sub_string` と orin（同時に受信） | H743 は 1〜44 番、orin は 1〜40 番を抜けなく受信（記録を止めた時刻が違う）。0 番はどちらにも届かない（[esp32s3.md](esp32s3.md)） |
 
 ほかのサンプルは、H743 で、最終的な設定値（`.config`）が分ける前と同じことだけを確認した。
+
+### ESP32-P4（2026-12-29、Zephyr 4.5.1）
+
+ESP32-P4-Function-EV-Board v1.5.2 と M5Stack Unit PoE-P4 は、どちらもチップ v1.3 で、Ethernet（IP101）のピンも同じなので、同じファームで動く。Wi-Fi は使わない。Zephyr のボード定義は 4.5.0 からある（4.4.0 には無い）。ルータは orin の `rmw_zenohd`。
+
+| 送信 | 受信 | ボードからボード（1 秒に 1 通） | orin の `ros2 topic pub` → ボード | ボード → orin の `ros2 topic echo` |
+|---|---|---|---|---|
+| EV Board | Unit PoE-P4 | 1〜37 番を抜けなく受信 | 40 件中 40 件 | 8〜30 番を抜けなく受信 |
+| Unit PoE-P4 | EV Board | 2〜39 番を抜けなく受信 | 40 件中 40 件 | 9〜32 番を抜けなく受信 |
+
+- 約 40 秒ずつの確認。長時間の動作、ほかのサンプル、PoE での給電は未確認
+- コンソールと書き込みは USB Serial/JTAG。`tools/hw_test.sh` での書き込みは未確認（`esptool` で 0x2000 に書いた）
+- **起動ローダの表示の後、`*** Booting Zephyr` が出ずに止まる場合**: EV Board で、別のファームから書き換えた直後に起きた。CPU のコア 1 が停止したまま残り、Zephyr のシステムタイマー（コア 1 の停止中は止まる設定）が進まないため、Ethernet の初期化の待ちから抜けない（JTAG で確認）。通常のリセットでは直らず、`esptool --after watchdog-reset` で書き込むと直った。その後は通常のリセットでも起動する
+
+### NUCLEO-H743ZI2（2026-12-29、Zephyr 4.5.1）
+
+Zephyr を 4.4.0 から 4.5.1 に上げた版で確認した。ルータは orin の `rmw_zenohd`。
+
+| サンプル | 確認したこと | 結果 |
+|---|---|---|
+| `pub_string` | orin の `ros2 topic echo` で受信 | 4〜26 番の 23 件を抜けなく受信 |
+| `sub_string` | orin の `ros2 topic pub`（1 秒に 2 通）を受信 | 40 件中 40 件 |
+| `sub_string` | Unit PoE-P4 の `pub_string` を受信 | 675〜698 番の 24 件を抜けなく受信 |
+
+- エラーと警告のログはなし。約 30 秒ずつの確認で、ほかのサンプルと長時間の動作は 4.5.1 では未確認
+- LAN のケーブルを約 15 秒抜いて戻すと、再起動なしで復帰した（1 回だけの確認、`pub_string`）。ping が戻ってから約 15 秒後に、送信が orin へ届き始めた。その間の 55〜88 番の 34 件は届かず、送り直しもされない。その後は抜けなし
+- 切断中は、シリアルのログも約 25 秒途切れた（後からまとめて出て、59 件のログが捨てられた）。ログが止まっていても、プログラムは動いていることがある。つなぎ直した直後の `z_publisher_put failed: zenoh err -100` は、ルータに再接続するまで続く
+- 切断が長い場合、`sub_string` での切断、P4 の 2 台での切断は未確認
 
 ### 実機テストの道具（`tools/hw_test.sh`）
 
