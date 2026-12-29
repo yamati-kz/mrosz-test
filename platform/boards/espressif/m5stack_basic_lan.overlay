@@ -1,0 +1,46 @@
+/* M5Stack Basic + LAN Module 13.2（W5500）。モジュールの切り替えは CS=G5、RST=G0、INT=G35 */
+&gpio0 {
+	/* 同じ SPI につながる液晶（G14）と SD カード（G4）を、選択されない状態にする */
+	lcd_cs_off: lcd-cs-off {
+		gpio-hog;
+		gpios = <14 GPIO_ACTIVE_HIGH>;
+		output-high;
+	};
+
+	sd_cs_off: sd-cs-off {
+		gpio-hog;
+		gpios = <4 GPIO_ACTIVE_HIGH>;
+		output-high;
+	};
+};
+
+&gpio1 {
+	status = "okay";
+};
+
+&pinctrl {
+	m5_spi3: m5_spi3 {
+		group1 {
+			pinmux = <SPIM3_MISO_GPIO19>, <SPIM3_SCLK_GPIO18>;
+		};
+
+		group2 {
+			pinmux = <SPIM3_MOSI_GPIO23>;
+			output-low;
+		};
+	};
+};
+
+&spi3 {
+	pinctrl-0 = <&m5_spi3>;
+	cs-gpios = <&gpio0 5 GPIO_ACTIVE_LOW>;
+
+	eth_w5500: ethernet@0 {
+		compatible = "wiznet,w5500";
+		reg = <0>;
+		spi-max-frequency = <20000000>;
+		int-gpios = <&gpio1 3 GPIO_ACTIVE_LOW>;
+		reset-gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
+		local-mac-address = [02 4d 35 00 00 01];
+	};
+};

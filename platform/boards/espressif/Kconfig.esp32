@@ -1,0 +1,40 @@
+if SOC_SERIES_ESP32
+
+# 対象は M5Stack Basic と LAN Module 13.2（W5500）。ボードは esp32_devkitc/esp32/procpu を使い、ピンは
+# m5stack_basic_lan.overlay で足す（docs/boards.md）。ネットワークは Ethernet だけ（Wi-Fi は使わない）。
+configdefault ETH_DRIVER
+	default y
+
+# PSRAM は使わない（M5Stack Basic には無い）
+configdefault ESP_SPIRAM
+	default n
+
+# 共通の値だと内蔵 RAM に約 57 KB 入りきらないので減らす。システムのヒープは DRAM の前半、libc のヒープと
+# スタックは後半（約 95 KB）に置かれ、足りなくなるのは後半
+configdefault HEAP_MEM_POOL_SIZE
+	default 120000
+
+# libc のヒープは、ESP32-S3 の実測で最大 928 バイト（docs/esp32s3.md）
+configdefault COMMON_LIBC_MALLOC_ARENA_SIZE
+	default 12288
+
+configdefault NET_BUF_RX_COUNT
+	default 40
+
+configdefault NET_BUF_TX_COUNT
+	default 40
+
+# zenoh-pico のスレッドのスタック（1 本が CONFIG_MAIN_STACK_SIZE と同じ大きさ）。1.10.2 で使うのは 1 本だけなので、
+# 既定の 4 本から、予備を入れて 2 本に減らす
+configdefault ZENOH_PICO_THREADS_NUM
+	default 2
+
+# ログのスレッドは、既定の 1024 バイトだと余りが 128 バイトしかない（実測）。ESP32-P4 では同じ不足で停止したので増やす
+configdefault LOG_PROCESS_THREAD_STACK_SIZE
+	default 2048
+
+# ほかのボードと同時に動かすので、名前を分ける
+configdefault MROS_Z_NODE_NAME
+	default "esp32_node"
+
+endif # SOC_SERIES_ESP32

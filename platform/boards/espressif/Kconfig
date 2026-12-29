@@ -1,5 +1,6 @@
 # Espressif のボードの差分（共通の値は ../../../Kconfig.defaults）
 
 # 型番ごとの差分は、Kconfig.<系列> に分ける
+rsource "Kconfig.esp32"
 rsource "Kconfig.esp32s3"
 rsource "Kconfig.esp32p4"
