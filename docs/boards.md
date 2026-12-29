@@ -26,7 +26,7 @@
 |---|---|---|---|---|
 | ST | `nucleo_h743zi` | Ethernet | なし（共通の値のまま） | 実機、CI（`pub_image` を除くサンプル） |
 | Espressif | `esp32s3_devkitc/esp32s3/procpu` | Wi-Fi | `platform/boards/espressif/Kconfig.esp32s3` | 実機、CI（代表のサンプル。Wi-Fi の blob なし）。[esp32s3.md](esp32s3.md) |
-| Espressif | `esp32p4_function_ev_board/esp32p4/hpcore` | Ethernet | `platform/boards/espressif/Kconfig.esp32p4` | 実機（ESP32-P4-Function-EV-Board v1.5.2、M5Stack Unit PoE-P4）。下の 7 サンプルだけ |
+| Espressif | `esp32p4_function_ev_board/esp32p4/hpcore` | Ethernet | `platform/boards/espressif/Kconfig.esp32p4` | 実機（ESP32-P4-Function-EV-Board v1.5.2、M5Stack Unit PoE-P4）。下の 7 サンプルだけ。CI（代表のサンプルと `parameter_cpp`） |
 | Espressif | `esp32_devkitc/esp32/procpu` と `m5stack_basic_lan.overlay` | Ethernet（W5500） | `platform/boards/espressif/Kconfig.esp32` | 実機（M5Stack Basic と LAN Module 13.2）。下の 7 サンプルだけ。CI（代表のサンプルと `parameter_cpp`） |
 | NXP | `frdm_mcxn947/mcxn947/cpu0` | Ethernet | `platform/boards/nxp/Kconfig.mcxn947` | **ビルドだけ**（CI は代表のサンプル） |
 | Renesas | `ek_ra8m1` | Ethernet | なし（共通の値のまま） | **ビルドだけ**（CI は代表のサンプル） |

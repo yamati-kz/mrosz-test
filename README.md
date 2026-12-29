@@ -115,7 +115,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` のサンプル 26 本（`pub_image` を除く）と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けに、代表のサンプルを ESP32-S3（Wi-Fi の blob なし、コンパイルの確認だけ）、初代 ESP32（M5Stack Basic と LAN Module 13.2）、NXP FRDM-MCXN947、Renesas EK-RA8M1 向けにビルド（Zephyr 4.5.1 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` のサンプル 26 本（`pub_image` を除く）と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けに、代表のサンプルを ESP32-S3（Wi-Fi の blob なし、コンパイルの確認だけ）、初代 ESP32（M5Stack Basic と LAN Module 13.2）、ESP32-P4、NXP FRDM-MCXN947、Renesas EK-RA8M1 向けにビルド（Zephyr 4.5.1 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する

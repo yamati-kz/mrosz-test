@@ -117,6 +117,24 @@ jobs:
             board: esp32_devkitc/esp32/procpu
             toolchain: xtensa-espressif_esp32_zephyr-elf
             args: -DEXTRA_DTC_OVERLAY_FILE=../../platform/boards/espressif/m5stack_basic_lan.overlay
+          # Espressif（ESP32-P4、Ethernet）。ESP32-P4-Function-EV-Board と M5Stack Unit PoE-P4 で同じファームを使う。
+          # parameter_cpp は、上の初代 ESP32 と同じ理由
+          - sample: workspace/pub_string
+            dir: .
+            board: esp32p4_function_ev_board/esp32p4/hpcore
+            toolchain: riscv64-zephyr-elf
+          - sample: workspace/sub_string
+            dir: .
+            board: esp32p4_function_ev_board/esp32p4/hpcore
+            toolchain: riscv64-zephyr-elf
+          - sample: workspace/service_add_two_ints
+            dir: .
+            board: esp32p4_function_ev_board/esp32p4/hpcore
+            toolchain: riscv64-zephyr-elf
+          - sample: workspace/parameter_cpp
+            dir: .
+            board: esp32p4_function_ev_board/esp32p4/hpcore
+            toolchain: riscv64-zephyr-elf
           # NXP（FRDM-MCXN947、Ethernet）
           - sample: workspace/pub_string
             dir: .
