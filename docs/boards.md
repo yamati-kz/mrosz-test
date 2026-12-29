@@ -97,7 +97,10 @@ west build -p -b esp32_devkitc/esp32/procpu mros-z/workspace/pub_string -- \
 - RAM: libc のヒープとスタックを置く後半の領域（93 KB）に入れるため、zenoh-pico のスレッドのスタックを 4 本から 2 本に減らした（1.10.2 で使うのは 1 本）。`parameter_cpp` は、さらに `CONFIG_MAIN_STACK_SIZE` を 12288 にした（`boards/esp32_devkitc_esp32_procpu.conf`）。main の余りは 7,840 バイト
 - ログのスレッドのスタックは、既定の 1024 バイトだと余りが 128 バイトだったので、2048 に増やした（余り 1,152 バイト）
 - MAC アドレスは overlay に固定で書いてある。同じネットワークで 2 台以上使うときは変える
-- LAN の抜き差し、長時間の動作、上に無いサンプル、液晶と SD カードの併用は未確認
+- LAN のケーブルを約 40 秒抜いて戻すと、再起動なしで復帰した（1 回だけの確認、`pub_string`）。リンクが戻ってから 1 秒ほどで送信が届き始めた。その間の 41〜80 番の 40 件は届かず、送り直しもされない。その後の約 90 秒は抜けなし
+- 切断中は、H743 と同じく、シリアルのログが約 20 秒途切れた。その後は、復帰するまで `z_publisher_put failed: zenoh err -100` と `net_ctx: DROP: src addr is unspecified` が続く
+- その前の 1 回は、ケーブルを抜いたころに本体の電源が途切れて起動し直した（`POWERON_RESET`、原因は未確認）ので、結果に入れていない。起動し直した後は、自動で送信を再開した
+- 長時間の動作、`sub_string` での切断、上に無いサンプル、液晶と SD カードの併用は未確認
 
 ### NUCLEO-H743ZI2（2026-12-29、Zephyr 4.5.1）
 
