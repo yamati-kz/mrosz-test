@@ -26,7 +26,8 @@
 |---|---|---|---|---|
 | ST | `nucleo_h743zi` | Ethernet | なし（共通の値のまま） | 実機、CI（`pub_image` を除くサンプル） |
 | Espressif | `esp32s3_devkitc/esp32s3/procpu` | Wi-Fi | `platform/boards/espressif/Kconfig.esp32s3` | 実機、CI（代表のサンプル。Wi-Fi の blob なし）。[esp32s3.md](esp32s3.md) |
-| Espressif | `esp32p4_function_ev_board/esp32p4/hpcore` | Ethernet | `platform/boards/espressif/Kconfig.esp32p4` | 実機（ESP32-P4-Function-EV-Board v1.5.2、M5Stack Unit PoE-P4）。下の 7 サンプルだけ |
+| Espressif | `esp32p4_function_ev_board/esp32p4/hpcore` | Ethernet | `platform/boards/espressif/Kconfig.esp32p4` | 実機（ESP32-P4-Function-EV-Board v1.5.2、M5Stack Unit PoE-P4）。下の 7 サンプルだけ。CI（代表のサンプルと `parameter_cpp`） |
+| Espressif | `esp32_devkitc/esp32/procpu` と `m5stack_basic_lan.overlay` | Ethernet（W5500） | `platform/boards/espressif/Kconfig.esp32` | 実機（M5Stack Basic と LAN Module 13.2）。下の 7 サンプルだけ。CI（代表のサンプルと `parameter_cpp`） |
 | NXP | `frdm_mcxn947/mcxn947/cpu0` | Ethernet | `platform/boards/nxp/Kconfig.mcxn947` | **ビルドだけ**（CI は代表のサンプル） |
 | Renesas | `ek_ra8m1` | Ethernet | なし（共通の値のまま） | **ビルドだけ**（CI は代表のサンプル） |
 
@@ -70,6 +71,38 @@ ESP32-P4-Function-EV-Board v1.5.2 と M5Stack Unit PoE-P4 は、どちらもチ�
 | `action_fibonacci` | order 5 の完了と feedback、order 47 の拒否、途中の Cancel | 合格 | 合格 | 合格 |
 
 - 注: H743 の `parameter_cpp` は、書き込んだ直後の最初の 1 回だけ応答がなかった（6 回とも。2 回目からは成功）。EV Board の `client_add_two_ints` も、起動直後の最初の 1 回だけ失敗した。リセット前や直前の試験の Server がルータに残る現象（[#49](https://github.com/yamati-kz/mrosz-test/issues/49)）とみられるが、原因は確かめていない
+
+### M5Stack Basic と LAN Module 13.2（2026-12-29、Zephyr 4.5.1）
+
+チップは ESP32-D0WDQ6-V3、フラッシュ 16 MB。モジュールの切り替えは CS = G5、RST = G0、INT = G35。Zephyr に M5Stack Basic のボード定義が無いので、`esp32_devkitc/esp32/procpu` にピンの設定を足してビルドする。
+
+```bash
+west build -p -b esp32_devkitc/esp32/procpu mros-z/workspace/pub_string -- \
+  -DEXTRA_DTC_OVERLAY_FILE=$PWD/mros-z/platform/boards/espressif/m5stack_basic_lan.overlay
+```
+
+| サンプル | 確認したこと | 結果 |
+|---|---|---|
+| `pub_string` | H743、Unit PoE-P4、EV Board、orin で同時に受信 | 3 台とも 0〜30 番、orin は 0〜27 番を抜けなく受信 |
+| `sub_string` | orin の `ros2 topic pub`（1 秒に 2 通）と H743 の `pub_string` を同時に受信 | orin から 40 件中 40 件、H743 から 2〜31 番を抜けなく受信 |
+| `sub_string` | リセットを 8 回 | 8 回とも起動して受信 |
+| `service_add_two_ints` | orin から 100 回の呼び出し | 100 回とも正しい応答（平均 9.2 ms） |
+| `pub_long_string_sub_crc` | 4343 バイトの String を orin と往復 | 32 件、CRC の不一致 0 |
+| `client_add_two_ints` | orin の Server を 1 秒ごとに約 35 秒呼び出す | 34 回とも成功 |
+| `action_fibonacci` | order 5 の完了と feedback、order 47 の拒否、途中の Cancel | 合格 |
+| `parameter_cpp` | list、get、describe、4 つの型の `set`、範囲外と型違いの拒否、`set` と読み返しを 100 回 | 合格 |
+| `parameter_cpp` | リセットを 8 回 | 8 回とも起動 |
+
+- 書き込みは `esptool` で 0x1000 に行った。`tools/hw_test.sh` では未確認
+- RAM: libc のヒープとスタックを置く後半の領域（93 KB）に入れるため、zenoh-pico のスレッドのスタックを 4 本から 2 本に減らした（1.10.2 で使うのは 1 本）。`parameter_cpp` は、さらに `CONFIG_MAIN_STACK_SIZE` を 12288 にした（`boards/esp32_devkitc_esp32_procpu.conf`）。main の余りは 7,840 バイト
+- ログのスレッドのスタックは、既定の 1024 バイトだと余りが 128 バイトだったので、2048 に増やした（余り 1,152 バイト）
+- MAC アドレスは overlay に固定で書いてある。同じネットワークで 2 台以上使うときは変える
+- LAN のケーブルを約 40 秒抜いて戻すと、再起動なしで復帰した（1 回だけの確認、`pub_string`）。リンクが戻ってから 1 秒ほどで送信が届き始めた。その間の 41〜80 番の 40 件は届かず、送り直しもされない。その後の約 90 秒は抜けなし
+- 切断中は、H743 と同じく、シリアルのログが約 20 秒途切れた。その後は、復帰するまで `z_publisher_put failed: zenoh err -100` と `net_ctx: DROP: src addr is unspecified` が続く
+- その前の 1 回は、ケーブルを抜いたころに本体の電源が途切れて起動し直した（`POWERON_RESET`、原因は未確認）ので、結果に入れていない。起動し直した後は、自動で送信を再開した
+- 受信側（`sub_string`、H743 が送信）でも、約 33 秒抜いて戻すと、再起動なしで復帰した（1 回だけの確認）。リンクが戻ってから約 13 秒後に受信を再開し、38〜82 番の 45 件は届かなかった（orin には抜けなく届いている）。その後の約 75 秒は抜けなし
+- 連続動作: `pub_long_string_sub_crc` を約 2 時間動かした（1 回だけの確認、1 秒に 1 回、4343 バイトを orin と往復）。orin が受信した 7,216 件はすべて同じ内容で、M5Stack に返した CRC も 7,216 件すべて一致した。orin の受信が 1.6 秒を超えて空いたことは無く、再起動も 0 回。5 秒ごとの ping は 1,444 回とも応答あり。ヒープの使用量の推移は測っていない
+- 2 時間を超える動作、ほかのサンプルでの長時間の動作、上に無いサンプル、液晶と SD カードの併用は未確認
 
 ### NUCLEO-H743ZI2（2026-12-29、Zephyr 4.5.1）
 

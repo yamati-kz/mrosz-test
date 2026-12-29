@@ -115,7 +115,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` のサンプル 26 本（`pub_image` を除く）と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けに、代表のサンプルを ESP32-S3（Wi-Fi の blob なし、コンパイルの確認だけ）、NXP FRDM-MCXN947、Renesas EK-RA8M1 向けにビルド（Zephyr 4.5.1 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` のサンプル 26 本（`pub_image` を除く）と、C API の確認（`tests/zephyr/c_api`）を `nucleo_h743zi` 向けに、代表のサンプルを ESP32-S3（Wi-Fi の blob なし、コンパイルの確認だけ）、初代 ESP32（M5Stack Basic と LAN Module 13.2）、ESP32-P4、NXP FRDM-MCXN947、Renesas EK-RA8M1 向けにビルド（Zephyr 4.5.1 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -130,7 +130,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 
 | 項目 | 内容 |
 |---|---|
-| ボード | ST NUCLEO-H743ZI2（`nucleo_h743zi`、Ethernet）、ESP32-S3-DevKitC-1（`esp32s3_devkitc/esp32s3/procpu`、Wi-Fi）、ESP32-P4-Function-EV-Board v1.5.2 と M5Stack Unit PoE-P4（`esp32p4_function_ev_board/esp32p4/hpcore`、Ethernet） |
+| ボード | ST NUCLEO-H743ZI2（`nucleo_h743zi`、Ethernet）、ESP32-S3-DevKitC-1（`esp32s3_devkitc/esp32s3/procpu`、Wi-Fi）、M5Stack Basic と LAN Module 13.2（`esp32_devkitc/esp32/procpu`、Ethernet）、ESP32-P4-Function-EV-Board v1.5.2 と M5Stack Unit PoE-P4（`esp32p4_function_ev_board/esp32p4/hpcore`、Ethernet） |
 | Zephyr / SDK | 4.5.1 / 1.0.1（4.5.1 での実機確認は 7 サンプルで、ESP32-S3 は未確認。ほかの結果は 4.4.0 のもの。[docs/boards.md](docs/boards.md)） |
 | ビルド用 PC | Ubuntu 24.04 LTS（x86） |
 | ROS 2 側（orin） | Jetson Orin Nano（arm64）、Ubuntu 24.04 LTS、ROS 2 Jazzy |
