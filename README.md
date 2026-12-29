@@ -131,7 +131,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | 項目 | 内容 |
 |---|---|
 | ボード | ST NUCLEO-H743ZI2（`nucleo_h743zi`、Ethernet）、ESP32-S3-DevKitC-1（`esp32s3_devkitc/esp32s3/procpu`、Wi-Fi）、ESP32-P4-Function-EV-Board v1.5.2 と M5Stack Unit PoE-P4（`esp32p4_function_ev_board/esp32p4/hpcore`、Ethernet） |
-| Zephyr / SDK | 4.5.1 / 1.0.1（4.5.1 での実機確認は `pub_string` と `sub_string` だけ。ほかの結果は 4.4.0 のもの。[docs/boards.md](docs/boards.md)） |
+| Zephyr / SDK | 4.5.1 / 1.0.1（4.5.1 での実機確認は 7 サンプルで、ESP32-S3 は未確認。ほかの結果は 4.4.0 のもの。[docs/boards.md](docs/boards.md)） |
 | ビルド用 PC | Ubuntu 24.04 LTS（x86） |
 | ROS 2 側（orin） | Jetson Orin Nano（arm64）、Ubuntu 24.04 LTS、ROS 2 Jazzy |
 | ネットワーク | NEC Aterm WR8700N。ボードの IP は、ルータの DHCP の固定割り当て（[docs/network.md](docs/network.md) の方法 2） |

@@ -26,7 +26,7 @@
 |---|---|---|---|---|
 | ST | `nucleo_h743zi` | Ethernet | なし（共通の値のまま） | 実機、CI（`pub_image` を除くサンプル） |
 | Espressif | `esp32s3_devkitc/esp32s3/procpu` | Wi-Fi | `platform/boards/espressif/Kconfig.esp32s3` | 実機、CI（代表のサンプル。Wi-Fi の blob なし）。[esp32s3.md](esp32s3.md) |
-| Espressif | `esp32p4_function_ev_board/esp32p4/hpcore` | Ethernet | `platform/boards/espressif/Kconfig.esp32p4` | 実機（ESP32-P4-Function-EV-Board v1.5.2、M5Stack Unit PoE-P4）。`pub_string` と `sub_string` だけ |
+| Espressif | `esp32p4_function_ev_board/esp32p4/hpcore` | Ethernet | `platform/boards/espressif/Kconfig.esp32p4` | 実機（ESP32-P4-Function-EV-Board v1.5.2、M5Stack Unit PoE-P4）。下の 7 サンプルだけ |
 | NXP | `frdm_mcxn947/mcxn947/cpu0` | Ethernet | `platform/boards/nxp/Kconfig.mcxn947` | **ビルドだけ**（CI は代表のサンプル） |
 | Renesas | `ek_ra8m1` | Ethernet | なし（共通の値のまま） | **ビルドだけ**（CI は代表のサンプル） |
 
@@ -50,9 +50,26 @@ ESP32-P4-Function-EV-Board v1.5.2 と M5Stack Unit PoE-P4 は、どちらもチ�
 | EV Board | Unit PoE-P4 | 1〜37 番を抜けなく受信 | 40 件中 40 件 | 8〜30 番を抜けなく受信 |
 | Unit PoE-P4 | EV Board | 2〜39 番を抜けなく受信 | 40 件中 40 件 | 9〜32 番を抜けなく受信 |
 
-- 約 40 秒ずつの確認。長時間の動作、ほかのサンプル、PoE での給電は未確認
+- 約 40 秒ずつの確認。下の「ログのスレッドのスタック」の修正の後も、同じ組み合わせで、ボード間は 38 件ずつ、orin からは 40 件ずつ、抜けなし
+- 長時間の動作、下の表に無いサンプル、PoE での給電は未確認
 - コンソールと書き込みは USB Serial/JTAG。`tools/hw_test.sh` での書き込みは未確認（`esptool` で 0x2000 に書いた）
 - **起動ローダの表示の後、`*** Booting Zephyr` が出ずに止まる場合**: EV Board で、別のファームから書き換えた直後に起きた。CPU のコア 1 が停止したまま残り、Zephyr のシステムタイマー（コア 1 の停止中は止まる設定）が進まないため、Ethernet の初期化の待ちから抜けない（JTAG で確認）。通常のリセットでは直らず、`esptool --after watchdog-reset` で書き込むと直った。その後は通常のリセットでも起動する
+
+**ログのスレッドのスタック**: 既定の 768 バイトでは、起動直後に停止することがあった（`service_add_two_ints` を 10 回ずつ起動して、成功は Unit PoE-P4 が 2 回、EV Board が 1 回）。ログのスレッドの余りは 116 バイトしかなく、同じスタックに割り込みの退避領域が重なるとあふれる。止まったボードでは、スタックのすぐ下にあるログの変数が壊れ、不正なアドレスへ飛んでいた（JTAG で確認）。`Kconfig.esp32p4` で 2048 に増やすと、14 回ずつの起動がすべて成功し、余りは 1396 バイトになった。
+
+### Service、Action、Parameter、長いメッセージ（2026-12-29、Zephyr 4.5.1）
+
+相手は orin。P4 は、H743 と同時に試すため `CONFIG_MROS_Z_DOMAIN_ID=10` でビルドした（上のスタックの修正の後の版）。
+
+| サンプル | 確認したこと | H743 | Unit PoE-P4 | EV Board |
+|---|---|---|---|---|
+| `service_add_two_ints` | 100 回の呼び出し（負の数、64 ビットの大きな数を含む） | 100 回（平均 1.1 ms） | 100 回（平均 1.2 ms） | 100 回（平均 1.4 ms） |
+| `client_add_two_ints` | orin の Server を 1 秒ごとに約 35 秒呼び出す | 合格 | 合格 | 合格（下の注） |
+| `pub_long_string_sub_crc` | 4343 バイトの String を約 32 秒 | 32 件、CRC の不一致 0 | 32 件、不一致 0 | 32 件、不一致 0 |
+| `parameter_cpp` | list、get、describe、4 つの型の `set`、範囲外と型違いの拒否、`set` と読み返しを 100 回 | 合格（下の注） | 合格 | 合格 |
+| `action_fibonacci` | order 5 の完了と feedback、order 47 の拒否、途中の Cancel | 合格 | 合格 | 合格 |
+
+- 注: H743 の `parameter_cpp` は、書き込んだ直後の最初の 1 回だけ応答がなかった（6 回とも。2 回目からは成功）。EV Board の `client_add_two_ints` も、起動直後の最初の 1 回だけ失敗した。リセット前や直前の試験の Server がルータに残る現象（[#49](https://github.com/yamati-kz/mrosz-test/issues/49)）とみられるが、原因は確かめていない
 
 ### NUCLEO-H743ZI2（2026-12-29、Zephyr 4.5.1）
 
@@ -64,7 +81,7 @@ Zephyr を 4.4.0 から 4.5.1 に上げた版で確認した。ルータは orin
 | `sub_string` | orin の `ros2 topic pub`（1 秒に 2 通）を受信 | 40 件中 40 件 |
 | `sub_string` | Unit PoE-P4 の `pub_string` を受信 | 675〜698 番の 24 件を抜けなく受信 |
 
-- エラーと警告のログはなし。約 30 秒ずつの確認で、ほかのサンプルと長時間の動作は 4.5.1 では未確認
+- エラーと警告のログはなし。約 30 秒ずつの確認で、上の表にも無いサンプルと長時間の動作は 4.5.1 では未確認
 - LAN のケーブルを約 15 秒抜いて戻すと、再起動なしで復帰した（1 回だけの確認、`pub_string`）。ping が戻ってから約 15 秒後に、送信が orin へ届き始めた。その間の 55〜88 番の 34 件は届かず、送り直しもされない。その後は抜けなし
 - 切断中は、シリアルのログも約 25 秒途切れた（後からまとめて出て、59 件のログが捨てられた）。ログが止まっていても、プログラムは動いていることがある。つなぎ直した直後の `z_publisher_put failed: zenoh err -100` は、ルータに再接続するまで続く
 - 切断が長い場合、`sub_string` での切断、P4 の 2 台での切断は未確認

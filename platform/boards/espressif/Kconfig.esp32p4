@@ -17,6 +17,11 @@ configdefault NET_BUF_RX_COUNT
 configdefault NET_BUF_TX_COUNT
 	default 40
 
+# ログのスレッドは、既定の 768 バイトのうち 650 バイトほどを使う（実測）。RISC-V では割り込みの退避領域も同じ
+# スタックに積まれるので、重なるとあふれ、起動直後に停止することがある
+configdefault LOG_PROCESS_THREAD_STACK_SIZE
+	default 2048
+
 # ほかのボードと同時に動かすので、名前を分ける
 configdefault MROS_Z_NODE_NAME
 	default "esp32p4_node"
