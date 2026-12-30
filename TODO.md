@@ -18,7 +18,6 @@ Parameter の `set` でまれに `abort()` する問題（[#26](https://github.c
 |---|---|
 | NXP FRDM-MCXN947、Renesas EK-RA8M1 | 実機での動作（ビルドだけ確認）。`tools/hw_test.sh` での書き込みも未確認 |
 | 長時間の動作 | メモリ（ヒープ、スタック）の使用量の推移。ルータの再起動をはさむ長時間の動作（1.10.2 では、購読 2 時間、サービス 1 時間、Parameter の `set` 約 2 時間、4343 バイトの往復を 5 台同時に約 2 時間まで確認済み） |
-| ESP32-S3（Zephyr 4.5.1） | Wi-Fi の切断からの復帰（4.4.0 では確認済み） |
 | `multi_threaded_executor` | 受信の間隔が Unit PoE-P4 で 2.25 秒、ESP32-S3 で 1.17 秒空いた回が 1 回ずつあった原因（抜けはない。[docs/status.md](docs/status.md)） |
 | Action Client | 何分もかかる Goal（確認は約 14 秒まで）。結果待ちの時間切れを既定の 10 秒にした場合の失敗（#29） |
 | 大きなメッセージ | 大きい画像（`Image` の確認は 768 バイトまで。`String` は 4343 バイトまで） |
@@ -56,6 +55,7 @@ Parameter の `set` でまれに `abort()` する問題（[#26](https://github.c
 | zenoh-pico 1.10.2 の `ze_declare_advanced_subscriber` のデッドロック（[docs/qos.md](docs/qos.md)） | 本家に報告するか（未投稿。英語の文案は作成済み）。mros-z では `subscriber_detection` を使わずに避けている。調べた結果は下の「デッドロックの調査結果」 |
 | zenoh-pico 1.10.2 の listen 側が、切断した相手のトークンを消さない（[#64](https://github.com/yamati-kz/mrosz-test/issues/64)、docs/connection.md の「制限」） | 本家に PR を出すか（未投稿。PR 案 1 は [#83](https://github.com/yamati-kz/mrosz-test/issues/83) にある）。mros-z では `src/mros_z_zenoh_hooks.c` で避けている。宣言の記録が残る問題は、本家の main で直っている |
 | zenoh-pico 1.10.2 の、TCP の送信が途中で切れる問題と、つなぎ直しの 2 つの問題（[docs/esp32s3.md](docs/esp32s3.md)） | 本家に修正の PR がすでにある（#1351・#1371、#1347、#1374。どれも未マージ）ので、新しい PR は出さない。マージされた版が出たら、`src/mros_z_zenoh_hooks.c` から外す |
+| zenoh-pico 1.10.2 の client が、接続の切れた後の受信のエラーをタイムアウトと区別せず、休まずに読み直す（[docs/boards.md](docs/boards.md)） | 本家に報告するか（未投稿。本家の最新版での状況は未確認）。mros-z では `src/mros_z_zenoh_hooks.c` で避けている |
 | zenoh-pico 1.10.2 が、上限を超えた受信を情報レベルのログだけで捨てる（[docs/esp32s3.md](docs/esp32s3.md)） | 本家に PR を出すか（未投稿。PR 案 2 は [#83](https://github.com/yamati-kz/mrosz-test/issues/83) にある）。mros-z では `src/mros_z_zenoh_hooks.c` でエラーを表示する。関連: 上限を超えた後も捨て続けることがある問題（[zenoh-pico#1404](https://github.com/eclipse-zenoh/zenoh-pico/issues/1404)、mros-z では未確認） |
 | `pub_image` を CI に戻す（[#81](https://github.com/yamati-kz/mrosz-test/pull/81) で、`ci.yml` と `main` の必須チェックから外した） | 戻す時期と、CI の準備の段階が長引いたときの扱い（ジョブの時間制限、再実行、west と SDK のキャッシュなど）。外したきっかけは、2026-12-26 の CI で `Setup Zephyr` が 17 分以上進まなかったこと。同じ日の `main` の CI では、この段階に約 23 分かかった後、ビルドは成功した（1 分半）。`sub_imu` でも長引いたので、`pub_image` に固有の問題ではないとみられる（原因は未特定）。戻すまでは、`pub_image` がビルドできなくなっても CI では気付けない。戻すときは、`ci.yml` で成功することを確かめてから、必須チェックに足す |
 | NXP と Renesas のビルドを、`main` の必須チェックに入れる | 入れるか。今は CI で 6 件（`pub_string`、`sub_string`、`service_add_two_ints` を 2 ボード）をビルドしているが、必須チェックの 35 件には入っていないので、失敗してもマージできる |
