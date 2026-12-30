@@ -18,7 +18,7 @@ Parameter の `set` でまれに `abort()` する問題（[#26](https://github.c
 |---|---|
 | NXP FRDM-MCXN947、Renesas EK-RA8M1 | 実機での動作（ビルドだけ確認）。`tools/hw_test.sh` での書き込みも未確認 |
 | 長時間の動作 | メモリ（ヒープ、スタック）の使用量の推移。ルータの再起動をはさむ長時間の動作（1.10.2 では、購読 2 時間、サービス 1 時間、Parameter の `set` 約 2 時間、4343 バイトの往復を 5 台同時に約 2 時間まで確認済み） |
-| ESP32-P4 の 2 台と ESP32-S3（Zephyr 4.5.1） | P4 は LAN、S3 は Wi-Fi の切断からの復帰（S3 は 4.4.0 では確認済み） |
+| ESP32-S3（Zephyr 4.5.1） | Wi-Fi の切断からの復帰（4.4.0 では確認済み） |
 | `multi_threaded_executor` | 受信の間隔が Unit PoE-P4 で 2.25 秒、ESP32-S3 で 1.17 秒空いた回が 1 回ずつあった原因（抜けはない。[docs/status.md](docs/status.md)） |
 | Action Client | 何分もかかる Goal（確認は約 14 秒まで）。結果待ちの時間切れを既定の 10 秒にした場合の失敗（#29） |
 | 大きなメッセージ | 大きい画像（`Image` の確認は 768 バイトまで。`String` は 4343 バイトまで） |
