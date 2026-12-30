@@ -26,8 +26,8 @@
 |---|---|---|---|---|
 | ST | `nucleo_h743zi` | Ethernet | なし（共通の値のまま） | 実機、CI（`pub_image` を除くサンプル） |
 | Espressif | `esp32s3_devkitc/esp32s3/procpu` | Wi-Fi | `platform/boards/espressif/Kconfig.esp32s3` | 実機、CI（代表のサンプル。Wi-Fi の blob なし）。[esp32s3.md](esp32s3.md) |
-| Espressif | `esp32p4_function_ev_board/esp32p4/hpcore` | Ethernet | `platform/boards/espressif/Kconfig.esp32p4` | 実機（ESP32-P4-Function-EV-Board v1.5.2、M5Stack Unit PoE-P4）。下の 7 サンプルだけ。CI（代表のサンプルと `parameter_cpp`） |
-| Espressif | `esp32_devkitc/esp32/procpu` と `m5stack_basic_lan.overlay` | Ethernet（W5500） | `platform/boards/espressif/Kconfig.esp32` | 実機（M5Stack Basic と LAN Module 13.2）。下の 7 サンプルだけ。CI（代表のサンプルと `parameter_cpp`） |
+| Espressif | `esp32p4_function_ev_board/esp32p4/hpcore` | Ethernet | `platform/boards/espressif/Kconfig.esp32p4` | 実機（ESP32-P4-Function-EV-Board v1.5.2、M5Stack Unit PoE-P4）。[全サンプル](#全サンプルの確認2026-12-30zephyr-451)。CI（代表のサンプルと `parameter_cpp`） |
+| Espressif | `esp32_devkitc/esp32/procpu` と `m5stack_basic_lan.overlay` | Ethernet（W5500） | `platform/boards/espressif/Kconfig.esp32` | 実機（M5Stack Basic と LAN Module 13.2）。[全サンプル](#全サンプルの確認2026-12-30zephyr-451)。CI（代表のサンプルと `parameter_cpp`、`multi_threaded_executor`） |
 | NXP | `frdm_mcxn947/mcxn947/cpu0` | Ethernet | `platform/boards/nxp/Kconfig.mcxn947` | **ビルドだけ**（CI は代表のサンプル） |
 | Renesas | `ek_ra8m1` | Ethernet | なし（共通の値のまま） | **ビルドだけ**（CI は代表のサンプル） |
 
@@ -52,7 +52,7 @@ ESP32-P4-Function-EV-Board v1.5.2 と M5Stack Unit PoE-P4 は、どちらもチ�
 | Unit PoE-P4 | EV Board | 2〜39 番を抜けなく受信 | 40 件中 40 件 | 9〜32 番を抜けなく受信 |
 
 - 約 40 秒ずつの確認。下の「ログのスレッドのスタック」の修正の後も、同じ組み合わせで、ボード間は 38 件ずつ、orin からは 40 件ずつ、抜けなし
-- 長時間の動作、下の表に無いサンプル、PoE での給電は未確認
+- PoE での給電は未確認
 - コンソールと書き込みは USB Serial/JTAG。`tools/hw_test.sh` での書き込みは未確認（`esptool` で 0x2000 に書いた）
 - **起動ローダの表示の後、`*** Booting Zephyr` が出ずに止まる場合**: EV Board で、別のファームから書き換えた直後に起きた。CPU のコア 1 が停止したまま残り、Zephyr のシステムタイマー（コア 1 の停止中は止まる設定）が進まないため、Ethernet の初期化の待ちから抜けない（JTAG で確認）。通常のリセットでは直らず、`esptool --after watchdog-reset` で書き込むと直った。その後は通常のリセットでも起動する
 
@@ -102,7 +102,8 @@ west build -p -b esp32_devkitc/esp32/procpu mros-z/workspace/pub_string -- \
 - その前の 1 回は、ケーブルを抜いたころに本体の電源が途切れて起動し直した（`POWERON_RESET`、原因は未確認）ので、結果に入れていない。起動し直した後は、自動で送信を再開した
 - 受信側（`sub_string`、H743 が送信）でも、約 33 秒抜いて戻すと、再起動なしで復帰した（1 回だけの確認）。リンクが戻ってから約 13 秒後に受信を再開し、38〜82 番の 45 件は届かなかった（orin には抜けなく届いている）。その後の約 75 秒は抜けなし
 - 連続動作: `pub_long_string_sub_crc` を約 2 時間動かした（1 回だけの確認、1 秒に 1 回、4343 バイトを orin と往復）。orin が受信した 7,216 件はすべて同じ内容で、M5Stack に返した CRC も 7,216 件すべて一致した。orin の受信が 1.6 秒を超えて空いたことは無く、再起動も 0 回。5 秒ごとの ping は 1,444 回とも応答あり。ヒープの使用量の推移は測っていない
-- 2 時間を超える動作、ほかのサンプルでの長時間の動作、上に無いサンプル、液晶と SD カードの併用は未確認
+- `multi_threaded_executor` は、Executor のスレッドのスタックが加わって内蔵 RAM に 1,440 バイト入りきらなかったので、libc のヒープを 12288 から 8192 バイトに減らした（`boards/esp32_devkitc_esp32_procpu.conf`）。後半の領域（93 KB）の使用率は 97.2%
+- 2 時間を超える動作、液晶と SD カードの併用は未確認
 
 ### NUCLEO-H743ZI2（2026-12-29、Zephyr 4.5.1）
 
@@ -114,10 +115,77 @@ Zephyr を 4.4.0 から 4.5.1 に上げた版で確認した。ルータは orin
 | `sub_string` | orin の `ros2 topic pub`（1 秒に 2 通）を受信 | 40 件中 40 件 |
 | `sub_string` | Unit PoE-P4 の `pub_string` を受信 | 675〜698 番の 24 件を抜けなく受信 |
 
-- エラーと警告のログはなし。約 30 秒ずつの確認で、上の表にも無いサンプルと長時間の動作は 4.5.1 では未確認
+- エラーと警告のログはなし。約 30 秒ずつの確認
 - LAN のケーブルを約 15 秒抜いて戻すと、再起動なしで復帰した（1 回だけの確認、`pub_string`）。ping が戻ってから約 15 秒後に、送信が orin へ届き始めた。その間の 55〜88 番の 34 件は届かず、送り直しもされない。その後は抜けなし
 - 切断中は、シリアルのログも約 25 秒途切れた（後からまとめて出て、59 件のログが捨てられた）。ログが止まっていても、プログラムは動いていることがある。つなぎ直した直後の `z_publisher_put failed: zenoh err -100` は、ルータに再接続するまで続く
 - 切断が長い場合、`sub_string` での切断、P4 の 2 台での切断は未確認
+
+### ESP32-S3（2026-12-30、Zephyr 4.5.1）
+
+ESP32-S3（v0.1、フラッシュ 16 MB）と Wi-Fi。4.5.1 に上げて Wi-Fi のバイナリ（blob）も取り直した版で確認した。ルータは orin の `rmw_zenohd`。
+
+| サンプル | 確認したこと | 結果 |
+|---|---|---|
+| `pub_string` | orin で受信 | 3〜32 番の 30 件を抜けなく受信 |
+| `sub_string` | orin からの送信（1 秒に 2 通）を受信 | 40 件中 40 件 |
+| `sub_string` | 同時に H743 の `pub_string` を受信 | 32778〜32816 番の 39 件を抜けなく受信 |
+
+- 約 30〜40 秒ずつの確認。書き込みは `tools/hw_test.sh`
+- Wi-Fi は 2 回の起動とも自動でつながった。起動から IP アドレスの取得まで約 3 秒と約 6 秒
+- エラーの表示は、影響のない `tid ... is in use!` の 1 行だけ（[esp32s3.md](esp32s3.md)）
+
+### 全サンプルの確認（2026-12-30、Zephyr 4.5.1）
+
+H743、ESP32-S3、Unit PoE-P4、EV Board、M5Stack Basic の 5 台で、`main`（`ed633f0`）のサンプル 27 本を試した。ESP32-S3 だけは `esp32s3_wifi_sample` を足した 28 本。相手は orin（ROS 2 Jazzy、rmw_zenoh_cpp）で、混ざらないようボードごとに `CONFIG_MROS_Z_DOMAIN_ID` を分け、5 台を同時に動かした。**5 台とも、すべてのサンプルが合格した**（下の注の 1 件は、設定を変えた後）。
+
+| サンプル | 合格の条件 | H743 | ESP32-S3 | Unit PoE-P4 | EV Board | M5Stack Basic |
+|---|---|---|---|---|---|---|
+| `pub_string` | 番号の抜けなし | 26 件 | 26 件 | 26 件 | 26 件 | 25 件 |
+| `ros2_talker` | 番号の抜けなし（周期） | 51 件（0.498 秒） | 51 件（0.500 秒） | 51 件（0.500 秒） | 51 件（0.500 秒） | 51 件（0.500 秒） |
+| `service_add_two_ints` | 100 回とも正しい応答（平均） | 1.4 ms | 10.1 ms | 1.3 ms | 1.5 ms | 9.1 ms |
+| `client_add_two_ints` | 約 35 秒、失敗 0 | 35 回 | 24 回 | 34 回 | 34 回 | 34 回 |
+| `pub_long_string_sub_crc` | 4343 バイト、CRC の不一致 0 | 32 件 | 26 件 | 30 件 | 30 件 | 31 件 |
+
+次のサンプルは、5 台とも同じ条件で合格した。
+
+| サンプル | 合格の条件 |
+|---|---|
+| `sub_string`、`ros2_listener`（ESP32-S3 は `esp32s3_wifi_sample` も） | 40 件を送り、ボードの表示が 40 件とも順番どおりに一致 |
+| `sub_uint16`、`sub_pose`、`sub_imu` | 30 件、20 件、20 件を送り、表示した値がすべて一致（`UInt16` は 0 と 65535 を含む） |
+| `pub_float32`、`pub_twist`、`pub_imu`、`pub_image` | 約 20 秒の受信で抜けがなく、値（`Image` は全画素）がすべて一致 |
+| `echoreply_string` | 40 件（うち 1 件は 500 文字）が、同じ内容で返る |
+| `echoback_string` | orin が折り返したメッセージを受信 |
+| `echoreply_wstring` | `host/check_wstring.py` の 7 件 |
+| `executor` | `/chatter` を抜けなく受信、`/reply` を 60 件中 60 件 |
+| `multi_threaded_executor` | `/chatter`（0.1 秒ごと）を約 30 秒抜けなく受信、`/work` の 12 件がすべて終わり、2 つ同時に動く |
+| `qos` | `host/check_qos.py` と、ボードが受けた `/config` |
+| `parameter_cpp` | list、get、describe、4 つの型の `set`、範囲外と型違いの拒否、`set` と読み返しを 100 回 |
+| `action_fibonacci`、`ros2_action_server`、`ros2_action_server_not_composable` | order 5 の完了と feedback、範囲外の拒否、途中の Cancel |
+| `action_client_fibonacci` | orin の Server に、完了と Cancel を交互に 5 回以上、失敗 0 |
+| `mturtle_teleop` | シリアルから送ったキーの `Twist` 10 件がすべて一致（`turtlesim` は使っていない） |
+| `cpp_check` | `OK` が 10 回以上、`NG` は 0 |
+
+- 約 10〜60 秒ずつの確認。試験中の再起動はなし。エラーと警告の表示は、ESP32-S3 の影響のない `tid ... is in use!` だけ。短い間に続けて送る試験では、ログの一部が捨てられた（`messages dropped`）
+- 注: M5Stack Basic の `multi_threaded_executor` は、最初は RAM が足りずビルドできなかった。設定を変えた後に合格した（上の M5Stack Basic の節）
+- M5Stack Basic の `action_client_fibonacci` は、最初の 2 回は、Goal の途中で orin の Server を止めた試験側の誤りで不合格になった。Server を先に止めないようにすると、6 回とも成功
+- `multi_threaded_executor` の `/chatter` の受信の間隔は、ふだんは最大約 0.1 秒だが、Unit PoE-P4 で 2.25 秒、ESP32-S3 で 1.17 秒空いた回が 1 回ずつあった（抜けはない）。2 回ずつやり直しても出ず、原因は分かっていない
+- 同じサンプルをすぐに書き直すと、ルータに残った前の接続を orin がつながったと見て、ボードがつながる前に送ることがある（[#49](https://github.com/yamati-kz/mrosz-test/issues/49)）。ESP32-S3 で 1 回、このために `/work` の最初の 2 件が届かなかった
+- `tools/hw_test.sh` は使わず、P4 は 0x2000、M5Stack Basic は 0x1000、ESP32-S3 は 0x0 に `esptool` で書いた
+
+### 5 台同時の約 2 時間の連続動作（2026-12-30、Zephyr 4.5.1）
+
+`pub_long_string_sub_crc` を 5 台で同時に約 2 時間動かした（1 回だけの確認）。1 秒に 1 回、4343 バイトを orin へ送り、orin が返す CRC をボードで照合する。Domain ID はボードごとに分けた。ESP32-S3 は Wi-Fi、ほかは有線 LAN。
+
+| | H743 | ESP32-S3 | Unit PoE-P4 | EV Board | M5Stack Basic |
+|---|---|---|---|---|---|
+| orin が受信（内容の違い） | 7,250 件（0） | 7,208 件（0） | 7,215 件（0） | 7,216 件（0） | 7,215 件（0） |
+| ボードで CRC が一致（不一致） | 7,250 件（0） | 7,208 件（0） | 7,215 件（0） | 7,216 件（0） | 7,215 件（0） |
+| 5 秒ごとの ping（応答なし） | 1,442 回（0） | 1,425 回（0） | 1,442 回（0） | 1,442 回（0） | 1,442 回（0） |
+
+- 5 台とも、動作中の再起動、エラー表示、シリアルの切断は 0 回。orin の受信が 1.6 秒を超えて空いたことも無い
+- ボードの送信の数は、受信より 11〜15 件多い。記録の終わりに orin 側を約 15 秒早く止めたためと、起動直後の、orin とつながる前の送信のため
+- H743 は、300 秒に約 302 件と、ほかのボードより約 0.5% 速く送った（原因は調べていない）
+- ヒープの使用量の推移、2 時間を超える動作、動作中の LAN と Wi-Fi の切断は、この試験では見ていない
 
 ### 実機テストの道具（`tools/hw_test.sh`）
 

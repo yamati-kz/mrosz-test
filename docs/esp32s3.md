@@ -146,6 +146,7 @@ west flash -d build_esp32s3_pub --esp-device /dev/ttyUSB0
 
 **うまくいかないとき**
 
+- ビルドが `Blob for path ... isn't valid` で止まる: Zephyr の版を変えた後に、古い版の Wi-Fi のバイナリが残っている。`west update` では更新されないので、`west blobs fetch hal_espressif` で取り直す。S3 の分だけでは足りず、`hal_espressif` のすべてのチップの分が検査される（4.5.1 で確認）
 - `Wi-Fi connection failed or lost` をくり返す: SSID の間違いか、5 GHz 側の SSID を書いていることが多い。`CONFIG_WIFI_LOG_LEVEL_DBG=y` を足すと理由が出る（201 は AP が見つからない）。このログはドライバのもので、パスワードは出ない。`CONFIG_NET_L2_WIFI_MGMT_LOG_LEVEL_DBG` は**パスワードがログに出る**ので使わない
 - 起動時の `<err> os: tid ... is in use!`: 動作に影響はない。Wi-Fi ドライバが動的スレッドの機能を有効にするため、zenoh-pico がスレッドを作るときに毎回 1 行出る（使用中のスタックは解放しない、という表示）
 
