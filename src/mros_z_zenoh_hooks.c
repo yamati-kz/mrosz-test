@@ -7,7 +7,7 @@
  *   __wrap__z_tcp_write                 送信が途中で切れる
  *   __wrap__z_link_recv_t_msg           つなぎ直しを断られても、つながったと扱う
  *   __wrap__z_tcp_read、
- *   __wrap__zp_unicast_read_task_fn     相手が接続を閉じたことに気付かない
+ *   __wrap__zp_unicast_read_task_fn     接続が閉じたこと、切れたことに気付かない
  *   __wrap__z_unicast_handle_transport_message  上限を超えた受信が、何も表示されずに捨てられる
  *   __wrap__z_handle_network_message、
  *   __wrap__z_interest_peer_disconnected        切れた相手の情報が残る（peer モード）
@@ -15,6 +15,7 @@
  * zenoh-pico の内部の関数と構造体を使うので、zenoh-pico の版を上げるときは、それぞれの問題が直ったか、
  * 呼び出し方が変わっていないかを確かめる。本家向けの PR 案は Issue #83 にある。
  */
+#include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -86,19 +87,25 @@ z_result_t __wrap__z_link_recv_t_msg(_z_transport_message_t *t_msg, const _z_lin
 	return ret;
 }
 
-/* ---- 相手が接続を閉じたことに気付かない ---- */
+/* ---- 接続が閉じたこと、切れたことに気付かない ---- */
 
-/* 相手が閉じた TCP のソケット（なければ -1）。読むのも書くのも、zenoh-pico の read タスクのスレッド */
+/* 閉じられた、または使えなくなった TCP のソケット（なければ -1）。読むのも書くのも、zenoh-pico の read タスクのスレッド */
 static int closed_fd = -1;
 
 size_t __real__z_tcp_read(_z_sys_net_socket_t sock, uint8_t *ptr, size_t len);
 
-/* recv() の 0 は、相手が閉じたことを表す。ただし、バッファに空きがない（len が 0）ときも 0 が返る */
+/*
+ * recv() の 0 は、相手が閉じたことを表す。ただし、バッファに空きがない（len が 0）ときも 0 が返る。
+ * ネットワークが切れると、Zephyr は TCP の接続を閉じ、recv() は待たずに ENOTCONN などで失敗し続ける。
+ * zenoh-pico は、これを受信のタイムアウトと区別せずにすぐ読み直すので、lease が切れるまで CPU を使い続け、
+ * 優先度の低いスレッド（ESP32 の Wi-Fi ドライバ、ログ）が動けなくなる。
+ */
 size_t __wrap__z_tcp_read(_z_sys_net_socket_t sock, uint8_t *ptr, size_t len)
 {
 	const size_t rb = __real__z_tcp_read(sock, ptr, len);
 
-	if (rb == 0 && len > 0) {
+	if ((rb == 0 && len > 0) ||
+	    (rb == SIZE_MAX && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
 		closed_fd = sock._fd;
 	}
 	return rb;
@@ -106,7 +113,7 @@ size_t __wrap__z_tcp_read(_z_sys_net_socket_t sock, uint8_t *ptr, size_t len)
 
 _z_fut_fn_result_t __real__zp_unicast_read_task_fn(void *ztu_arg, _z_executor_t *executor);
 
-/* client で、相手に閉じられていたら、受信の失敗と同じようにセッションを開き直す */
+/* client で、接続が閉じられていたら、受信の失敗と同じようにセッションを開き直す */
 _z_fut_fn_result_t __wrap__zp_unicast_read_task_fn(void *ztu_arg, _z_executor_t *executor)
 {
 	_z_transport_unicast_t *ztu = ztu_arg;
@@ -126,7 +133,7 @@ _z_fut_fn_result_t __wrap__zp_unicast_read_task_fn(void *ztu_arg, _z_executor_t 
 	if (peer == NULL || peer->_socket._fd != closed_fd) {
 		return ret;
 	}
-	LOG_INF("connection closed by the remote, reopening the session");
+	LOG_INF("connection closed, reopening the session");
 	return _zp_unicast_failed_result(ztu, executor);
 }
 
