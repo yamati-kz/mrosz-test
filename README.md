@@ -6,6 +6,7 @@ Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。rclcpp 互
 
 > 状態（2026-12-27 時点）
 > - **NUCLEO-H743ZI2**、**ESP32-S3-DevKitC-1（Wi-Fi）**: 主な機能を実機で確認した（[実装と確認の状況](docs/status.md)。既知の問題もここに書く）
+> - **ESP32-P4（ESP32-P4-Function-EV-Board、M5Stack Unit PoE-P4）**、**M5Stack Basic と LAN Module 13.2**: 上の 2 台と合わせた 5 台で、Zephyr 4.5.1 の全サンプルを実機で確認した（[結果](docs/boards.md#全サンプルの確認2026-12-30zephyr-451)）
 > - **NXP FRDM-MCXN947**、**Renesas EK-RA8M1**: ビルドだけ確認
 > - 2026-12-26 の構成変更（時計の補正の削除、ディレクトリの移動）の後は、H743 の 27 サンプルと ESP32-S3 の 28 サンプルが、実機でそれぞれ一度は通った（[結果](docs/status.md)）
 
@@ -131,7 +132,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | 項目 | 内容 |
 |---|---|
 | ボード | ST NUCLEO-H743ZI2（`nucleo_h743zi`、Ethernet）、ESP32-S3-DevKitC-1（`esp32s3_devkitc/esp32s3/procpu`、Wi-Fi）、M5Stack Basic と LAN Module 13.2（`esp32_devkitc/esp32/procpu`、Ethernet）、ESP32-P4-Function-EV-Board v1.5.2 と M5Stack Unit PoE-P4（`esp32p4_function_ev_board/esp32p4/hpcore`、Ethernet） |
-| Zephyr / SDK | 4.5.1 / 1.0.1（4.5.1 での実機確認は 7 サンプルで、ESP32-S3 は未確認。ほかの結果は 4.4.0 のもの。[docs/boards.md](docs/boards.md)） |
+| Zephyr / SDK | 4.5.1 / 1.0.1（4.5.1 では、5 台で全サンプルを確認した。日付が 2026-12-28 以前の結果は 4.4.0 のもの。[docs/boards.md](docs/boards.md)） |
 | ビルド用 PC | Ubuntu 24.04 LTS（x86） |
 | ROS 2 側（orin） | Jetson Orin Nano（arm64）、Ubuntu 24.04 LTS、ROS 2 Jazzy |
 | ネットワーク | NEC Aterm WR8700N。ボードの IP は、ルータの DHCP の固定割り当て（[docs/network.md](docs/network.md) の方法 2） |
