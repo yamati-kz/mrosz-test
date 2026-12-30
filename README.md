@@ -4,9 +4,9 @@
 
 Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。rclcpp 互換の API でマイコンのアプリを書き、ROS 2（rmw_zenoh）のノードと Zenoh で通信する。
 
-> 状態（2026-12-27 時点）
+> 状態（2026-12-30 時点）
 > - **NUCLEO-H743ZI2**、**ESP32-S3-DevKitC-1（Wi-Fi）**: 主な機能を実機で確認した（[実装と確認の状況](docs/status.md)。既知の問題もここに書く）
-> - **ESP32-P4（ESP32-P4-Function-EV-Board、M5Stack Unit PoE-P4）**、**M5Stack Basic と LAN Module 13.2**: 上の 2 台と合わせた 5 台で、Zephyr 4.5.1 の全サンプルを実機で確認した（[結果](docs/boards.md#全サンプルの確認2026-12-30zephyr-451)）
+> - **ESP32-P4（ESP32-P4-Function-EV-Board、M5Stack Unit PoE-P4）**、**M5Stack Basic と LAN Module 13.2**: 上の 2 台と合わせた 5 台で、Zephyr 4.5.1 の全サンプルと、約 2 時間の連続動作を実機で確認した（[まとめ](docs/status.md#zephyr-451-での-5-台の確認2026-12-2930)、[詳細](docs/boards.md#全サンプルの確認2026-12-30zephyr-451)）
 > - **NXP FRDM-MCXN947**、**Renesas EK-RA8M1**: ビルドだけ確認
 > - 2026-12-26 の構成変更（時計の補正の削除、ディレクトリの移動）の後は、H743 の 27 サンプルと ESP32-S3 の 28 サンプルが、実機でそれぞれ一度は通った（[結果](docs/status.md)）
 
