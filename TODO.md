@@ -1,6 +1,6 @@
 # 今後の課題
 
-mros-z に残っている課題の一覧（2026-12-28 時点）。README、NOTES.md、Issue に分かれていたものを、ここに集めた。
+mros-z に残っている課題の一覧（2026-12-30 時点）。README、NOTES.md、Issue に分かれていたものを、ここに集めた。
 
 - 詳しい内容は、リンク先（Issue、README、NOTES.md）を正とする。ここには要点と、終わったと言える条件だけを書く
 - 終わった課題は、結果を README か NOTES.md に書いてから、この一覧から消す
@@ -17,7 +17,9 @@ Parameter の `set` でまれに `abort()` する問題（[#26](https://github.c
 | 対象 | まだ確認していないこと |
 |---|---|
 | NXP FRDM-MCXN947、Renesas EK-RA8M1 | 実機での動作（ビルドだけ確認）。`tools/hw_test.sh` での書き込みも未確認 |
-| 長時間の動作 | メモリ（ヒープ、スタック）の使用量の推移。ルータの再起動をはさむ長時間の動作（1.10.2 では、購読 2 時間、サービス 1 時間、Parameter の `set` 約 2 時間まで確認済み） |
+| 長時間の動作 | メモリ（ヒープ、スタック）の使用量の推移。ルータの再起動をはさむ長時間の動作（1.10.2 では、購読 2 時間、サービス 1 時間、Parameter の `set` 約 2 時間、4343 バイトの往復を 5 台同時に約 2 時間まで確認済み） |
+| ESP32-P4 の 2 台と ESP32-S3（Zephyr 4.5.1） | P4 は LAN、S3 は Wi-Fi の切断からの復帰（S3 は 4.4.0 では確認済み） |
+| `multi_threaded_executor` | 受信の間隔が Unit PoE-P4 で 2.25 秒、ESP32-S3 で 1.17 秒空いた回が 1 回ずつあった原因（抜けはない。[docs/status.md](docs/status.md)） |
 | Action Client | 何分もかかる Goal（確認は約 14 秒まで）。結果待ちの時間切れを既定の 10 秒にした場合の失敗（#29） |
 | 大きなメッセージ | 大きい画像（`Image` の確認は 768 バイトまで。`String` は 4343 バイトまで） |
 | メッセージ生成 | 上限つきの `string<=N`、`T[<=N]` を含む型の型ハッシュ（`--verify-ros` で確かめる） |
@@ -41,7 +43,7 @@ Parameter の `set` でまれに `abort()` する問題（[#26](https://github.c
 
 ## 4. 移植と最適化
 
-- ESP32、Raspberry Pi Pico などの他のボードへの対応（実機で確認済みは NUCLEO-H743ZI2 と ESP32-S3-DevKitC-1。NXP FRDM-MCXN947 と Renesas EK-RA8M1 はビルドだけ）。mros2-esp32 の `m5stack_sample` も、このときに扱う
+- Raspberry Pi Pico などの他のボードへの対応（実機で確認済みは NUCLEO-H743ZI2、ESP32-S3-DevKitC-1、ESP32-P4 の 2 台、M5Stack Basic。NXP FRDM-MCXN947 と Renesas EK-RA8M1 はビルドだけ）。mros2-esp32 の `m5stack_sample` も、このときに扱う
 - ROM / RAM の使用量の削減の続き（libc のヒープ 64 KB の調整を含む）。2026-12-20 に、Service の共通部分のまとめ、CDR の読み書きの共通化、client で zenoh-pico の peer を外すことで、FLASH を 27 サンプルすべてで減らした（H743 で 3.1〜3.4 KB、`parameter_cpp` は 8.0 KB）。続けて、使う機能だけをリンクするようにし（#67）、H743 で FLASH を 49〜60 KB、RAM を約 14 KB 減らした（docs/footprint.md）
 
 ## 5. 方針を決める必要があるもの
