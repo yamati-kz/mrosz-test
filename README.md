@@ -4,7 +4,7 @@
 
 Zephyr RTOS と Zenoh（zenoh-pico）向けの軽量ランタイム。rclcpp 互換の API でマイコンのアプリを書き、ROS 2（rmw_zenoh）のノードと Zenoh で通信する。
 
-> 状態（2026-12-30 時点）
+> 状態（2026-12-31 時点）
 > - **NUCLEO-H743ZI2**、**ESP32-S3-DevKitC-1（Wi-Fi）**: 主な機能を実機で確認した（[実装と確認の状況](docs/status.md)。既知の問題もここに書く）
 > - **ESP32-P4（ESP32-P4-Function-EV-Board、M5Stack Unit PoE-P4）**、**M5Stack Basic と LAN Module 13.2**: 上の 2 台と合わせた 5 台で、Zephyr 4.5.1 の全サンプルと、約 2 時間の連続動作を実機で確認した（[まとめ](docs/status.md#zephyr-451-での-5-台の確認2026-12-2930)、[詳細](docs/boards.md#全サンプルの確認2026-12-30zephyr-451)）
 > - **NXP FRDM-MCXN947**、**Renesas EK-RA8M1**: ビルドだけ確認
@@ -117,7 +117,7 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 | ジョブ | 内容 |
 |---|---|
 | `host-test` | `tests/host/run.sh`（CDR・rclcpp 互換 API のホストテストと、生成ヘッダが最新かの確認） |
-| `zephyr-build` | `workspace/` のサンプル 26 本（`pub_image` を除く）と、C API の確認（`tests/zephyr/c_api`）、通信の切断の試験用アプリ（`tests/zephyr/link_cut`）を `nucleo_h743zi` 向けに、代表のサンプルを ESP32-S3（Wi-Fi の blob なし、コンパイルの確認だけ）、初代 ESP32（M5Stack Basic と LAN Module 13.2）、ESP32-P4、NXP FRDM-MCXN947、Renesas EK-RA8M1 向けにビルド（Zephyr 4.5.1 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
+| `zephyr-build` | `workspace/` のサンプル 26 本（`pub_image` を除く）と、C API の確認（`tests/zephyr/c_api`）、通信の切断の試験用アプリ（`tests/zephyr/link_cut`。W5500 の状態を出す設定は初代 ESP32 向け）を `nucleo_h743zi` 向けに、代表のサンプルを ESP32-S3（Wi-Fi の blob なし、コンパイルの確認だけ）、初代 ESP32（M5Stack Basic と LAN Module 13.2）、ESP32-P4、NXP FRDM-MCXN947、Renesas EK-RA8M1 向けにビルド（Zephyr 4.5.1 / SDK 1.0.1）。peer、scouting の設定でのビルドも 3 通り確認する。`ros2_` で始まる 4 本は ROS 2 公式サンプル（`ros2/examples` の `jazzy`）を取得して参照する |
 
 - サンプルを `workspace/` に足したら、`ci.yml` の `matrix.sample` にも追加する
 - 手元で同じ確認をするには、`tests/host/run.sh` と、上の「ビルド手順」の `west build` を実行する
@@ -134,8 +134,8 @@ GitHub Actions（`.github/workflows/ci.yml`）で、push（`main`）と Pull Req
 |---|---|
 | ボード | ST NUCLEO-H743ZI2（`nucleo_h743zi`、Ethernet）、ESP32-S3-DevKitC-1（`esp32s3_devkitc/esp32s3/procpu`、Wi-Fi）、M5Stack Basic と LAN Module 13.2（`esp32_devkitc/esp32/procpu`、Ethernet）、ESP32-P4-Function-EV-Board v1.5.2 と M5Stack Unit PoE-P4（`esp32p4_function_ev_board/esp32p4/hpcore`、Ethernet） |
 | Zephyr / SDK | 4.5.1 / 1.0.1（4.5.1 では、5 台で全サンプルを確認した。日付が 2026-12-28 以前の結果は 4.4.0 のもの。[docs/boards.md](docs/boards.md)） |
-| ビルド用 PC | Ubuntu 24.04 LTS（x86） |
-| ROS 2 側（orin） | Jetson Orin Nano（arm64）、Ubuntu 24.04 LTS、ROS 2 Jazzy |
+| ビルド用 PC | Ubuntu 24.04.5 LTS（x86）、Python 3.12.3、west 1.5.0、CMake 3.28.3、esptool 5.7.0 |
+| ROS 2 側（orin） | Jetson Orin Nano（arm64、L4T R39.2.2）、Ubuntu 24.04.5 LTS、ROS 2 Jazzy |
 | ネットワーク | NEC Aterm WR8700N。ボードの IP は、ルータの DHCP の固定割り当て（[docs/network.md](docs/network.md) の方法 2） |
 
 Zenoh 関連のバージョン:
