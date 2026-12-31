@@ -23,7 +23,7 @@ Parameter の `set` でまれに `abort()` する問題（[#26](https://github.c
 | 大きなメッセージ | 大きい画像（`Image` の確認は 768 バイトまで。`String` は 4343 バイトまで） |
 | メッセージ生成 | 上限つきの `string<=N`、`T[<=N]` を含む型の型ハッシュ（`--verify-ros` で確かめる） |
 | ESP32-S3（`workspace/esp32s3_wifi_sample`） | AP の電源断とルータの再起動からの復帰、2 時間を超える連続動作、16000 バイトの publish で `abort()` する原因（C++ のヒープ不足とみられる）、約 4000 バイトを超える受信（今はエラーを出して捨てる。4000 バイト以下は確認済み。`CONFIG_ZENOH_PICO_FRAG_MAX_SIZE` を大きくした場合は未確認）、PSRAM の有無。Zenoh のセッションの開き直し（Zephyr の pthread は、静的なスタックを解放しようとするように読める。5 回の開き直しでは異常なし） |
-| M5Stack Basic と LAN Module 13.2 | リンクを切っていないのに、送受信が約 10 秒止まった原因（2 回流して 1 回だけ。[boards](docs/boards.md#通信の切断の試験toolslink_cut_testpy)） |
+| M5Stack Basic と LAN Module 13.2 | リンクを切っていないのに、送受信が約 10 秒止まった原因（1 回だけ。切らずに 2 時間、30 秒の切断を 40 回では再現せず。残りは、停止したときと同じ、4 台を同時に切る条件での長い記録。[boards](docs/boards.md#m5stack-basic-の停止の調査2026-12-31zephyr-451)） |
 | ルータの構成 | `rmw_zenohd` の設定を変えた場合の動作 |
 | NUCLEO-H753ZI の時計のずれ | H743ZI2 と同じく ST-LINK の 8 MHz を使うので、同じずれが出る可能性がある（未測定）。周期を測る（[docs/clock.md](docs/clock.md)） |
 | ルータなしの接続（[#12](https://github.com/yamati-kz/mrosz-test/issues/12)） | 3 台以上、Service / Action / Parameter、大きなメッセージ、ROS 2 のノード 2 つ以上との直接の接続（1 つなら、ノードが listen、ボードが client で動く）、AP の切断（docs/connection.md の「ルータなしでボード同士をつなぐ」） |

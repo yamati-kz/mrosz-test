@@ -51,3 +51,25 @@ check('途中で止まった', log()[:150], '最後まで進まなかった')
 check('通信が無い', [x for x in log() if ' RX up' not in x], '切る前の通信が無い')
 check('空の記録', [], '最後まで進まなかった')
 print('LINK_CUT_JUDGE_OK')
+
+# 長時間の記録の集計（tools/link_cut_log.py）
+path = os.path.join(os.path.dirname(path), 'link_cut_log.py')
+spec = importlib.util.spec_from_file_location('link_cut_log', path)
+rec = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rec)
+
+
+def count(lines):
+    return {k: (lost, len(stalls), len(resumes), dead) for k, (_, lost, stalls, resumes, dead) in
+            rec.summarize(lines).items()}
+
+
+assert count(log()) == {'up': (0, 0, 2, 0), 'down': (0, 0, 2, 0)}, count(log())
+assert count(log(cut=False))['up'][:2] == (0, 0)
+# まとめて届いた停止は、抜けなしで 1 回。切るまで届かない停止と、記録の終わりの停止も数える
+assert count(log(late=lambda t: 64.5 if 54 < t < 64.5 else t))['up'] == (0, 1, 2, 0)
+assert count(log(skip=range(55, 65))) == {'up': (0, 1, 2, 0), 'down': (0, 1, 2, 0)}
+assert count(log(skip=range(125, 135)))['down'] == (0, 1, 2, 0)
+assert count(log(skip=(40,)))['up'][0] == 1
+assert count(log(resume=[(20, 28), (65, 999)]))['up'] == (0, 0, 1, 1)
+print('LINK_CUT_LOG_OK')

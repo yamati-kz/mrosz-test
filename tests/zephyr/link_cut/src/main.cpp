@@ -14,6 +14,14 @@
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/string.hpp"
 
+#ifdef CONFIG_LINK_CUT_W5500_MONITOR
+extern "C" void w5500_monitor_start(void);
+extern "C" void w5500_monitor_received(void);
+#else
+static void w5500_monitor_start(void) {}
+static void w5500_monitor_received(void) {}
+#endif
+
 K_THREAD_STACK_DEFINE(cut_stack, 2048);
 static struct k_thread cut_thread;
 
@@ -46,7 +54,10 @@ int main(void)
 	auto node = std::make_shared<rclcpp::Node>("link_cut");
 	auto pub = node->create_publisher<std_msgs::msg::String>("up", 10);
 	auto sub = node->create_subscription<std_msgs::msg::String>(
-		"down", 10, [](const std_msgs::msg::String &msg) { printk("GOT %s\n", msg.data.c_str()); });
+		"down", 10, [](const std_msgs::msg::String &msg) {
+			w5500_monitor_received();
+			printk("GOT %s\n", msg.data.c_str());
+		});
 	if (!pub || !sub) {
 		printk("CREATE FAILED\n");
 		return -1;
@@ -60,6 +71,7 @@ int main(void)
 		pub->publish(msg);
 	});
 
+	w5500_monitor_start();
 	k_thread_create(&cut_thread, cut_stack, K_THREAD_STACK_SIZEOF(cut_stack), cutter, nullptr, nullptr, nullptr,
 			5, 0, K_NO_WAIT);
 	rclcpp::spin(node);

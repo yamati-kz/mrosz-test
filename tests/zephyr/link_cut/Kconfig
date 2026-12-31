@@ -1,6 +1,8 @@
 config LINK_CUT_SECONDS
 	string "切断する秒数の並び（空白区切り）"
 	default "5 30 30 110"
+	help
+	  "" にすると、一度も切らない。
 
 config LINK_CUT_START_SECONDS
 	int "通信を始めてから、最初に切るまでの秒数"
@@ -11,5 +13,15 @@ config LINK_CUT_SETTLE_SECONDS
 	default 40
 	help
 	  30 秒の切断では、再開まで約 27 秒かかる。それより十分に長くする。
+
+config LINK_CUT_W5500_MONITOR
+	bool "受信が止まったとき、W5500 と TCP の状態を出す（調査用）"
+	depends on ETH_W5500
+	select NET_STATISTICS
+	select NET_STATISTICS_PER_INTERFACE
+	select NET_STATISTICS_USER_API
+	help
+	  受信が 2.5 秒以上止まっている間は 1 秒ごとに、ふだんは 60 秒ごとに 1 回、"MON" で始まる行を出す。
+	  Zephyr 4.5.1 の内部のヘッダを使うので、Zephyr を上げるとビルドできなくなることがある。
 
 source "Kconfig.zephyr"
