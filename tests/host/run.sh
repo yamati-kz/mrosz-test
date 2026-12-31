@@ -51,6 +51,9 @@ g++ $FLAGS -DCONFIG_MROS_Z_NODE_NAME='"mros_z_node"' \
     -Itests/host/stub -Iinclude tests/host/test_action_client.cpp -o /tmp/test_action_client
 /tmp/test_action_client
 
+# 1g. 切断の試験の道具（tools/link_cut_test.py）の判定
+python3 -B tests/host/test_link_cut.py
+
 # 2. 任意の .msg からの生成（#10）: テスト用の .msg（tests/host/msgs/）を別の場所へ生成して試す
 GEN=/tmp/mros_z_gen_test
 rm -rf "$GEN"

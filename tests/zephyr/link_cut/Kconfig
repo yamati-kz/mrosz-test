@@ -1,0 +1,15 @@
+config LINK_CUT_SECONDS
+	string "切断する秒数の並び（空白区切り）"
+	default "5 30 30 110"
+
+config LINK_CUT_START_SECONDS
+	int "通信を始めてから、最初に切るまでの秒数"
+	default 25
+
+config LINK_CUT_SETTLE_SECONDS
+	int "つないだあと、次に切るまでの秒数"
+	default 40
+	help
+	  30 秒の切断では、再開まで約 27 秒かかる。それより十分に長くする。
+
+source "Kconfig.zephyr"

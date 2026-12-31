@@ -62,6 +62,9 @@ jobs:
           # C の API（mros_z.h）のビルド確認
           - sample: c_api
             dir: tests/zephyr
+          # 通信の切断からの復帰を確かめるアプリ（tools/link_cut_test.py）のビルド確認
+          - sample: link_cut
+            dir: tests/zephyr
           # ルータなしの設定（#12）のビルド確認。"./" は、上の sub_string と別のジョブにするため
           - sample: ./sub_string
             args: -DCONFIG_MROS_Z_MODE_PEER=y -DCONFIG_MROS_Z_RANDOM_ENTITY_ID=y
